@@ -16,6 +16,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its older run; runs on main (which
+# publish) are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     name: Test app
@@ -60,10 +66,12 @@ jobs:
 
   android:
     # A signed app bundle on every push to main, rolled out to Play internal
-    # testing once the Play key exists; pull requests only check that it
-    # builds.
+    # testing once the Play key exists. Of the pull requests, only the one
+    # into main (dev -> main) checks that it builds; feature PRs into dev
+    # run the tests alone.
     name: Build Android release
     needs: test
+    if: github.event_name == 'push' || github.base_ref == 'main'
     runs-on: ubuntu-latest
     defaults:
       run:
