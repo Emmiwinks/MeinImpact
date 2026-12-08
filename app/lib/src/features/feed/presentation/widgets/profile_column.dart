@@ -250,7 +250,15 @@ class _AppearanceChoice extends StatelessWidget {
           segments: [
             for (final mode in _labels.keys)
               // Words only: with icons "Wie Handy" breaks onto two lines.
-              ButtonSegment(value: mode, label: Text(_labels[mode]!)),
+              // Large text shrinks the words rather than wrapping them out
+              // of the segment.
+              ButtonSegment(
+                value: mode,
+                label: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(_labels[mode]!, maxLines: 1),
+                ),
+              ),
           ],
           selected: {selected},
           onSelectionChanged: (modes) => onChanged(modes.single),
@@ -514,33 +522,38 @@ Future<void> _showTableSheet(
 }) {
   final theme = Theme.of(context);
   final colors = context.mi;
-  const padding = EdgeInsets.fromLTRB(
-    MiSpace.lg,
-    0,
-    MiSpace.lg,
-    MiSpace.xl,
-  );
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
     backgroundColor: colors.table,
-    builder: (_) => Theme(
-      data: theme,
-      child: short
-          ? SingleChildScrollView(padding: padding, child: child)
-          : DraggableScrollableSheet(
-              expand: false,
-              initialChildSize: 0.9,
-              maxChildSize: 0.95,
-              builder: (context, controller) => SingleChildScrollView(
-                controller: controller,
-                padding: padding,
-                child: child,
+    builder: (sheetContext) {
+      // The sheet's safe area leaves the bottom out, so the sheet runs
+      // under the phone's navigation bar; the end of the content has to
+      // clear it.
+      final padding = EdgeInsets.fromLTRB(
+        MiSpace.lg,
+        0,
+        MiSpace.lg,
+        MiSpace.xl + MediaQuery.paddingOf(sheetContext).bottom,
+      );
+      return Theme(
+        data: theme,
+        child: short
+            ? SingleChildScrollView(padding: padding, child: child)
+            : DraggableScrollableSheet(
+                expand: false,
+                initialChildSize: 0.9,
+                maxChildSize: 0.95,
+                builder: (context, controller) => SingleChildScrollView(
+                  controller: controller,
+                  padding: padding,
+                  child: child,
+                ),
               ),
-            ),
-    ),
+      );
+    },
   );
 }
 
