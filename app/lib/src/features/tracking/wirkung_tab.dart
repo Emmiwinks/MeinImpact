@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/theme/mi_theme.dart';
 import '../feed/domain/opportunity_repository.dart';
+import '../feed/presentation/action_browser_screen.dart';
 import '../feed/presentation/hand/hand_view.dart';
 import '../feed/presentation/hand/topic_art.dart';
 import '../feed/presentation/widgets/ai_mark.dart';
@@ -14,6 +15,9 @@ import 'domain/impact_news.dart';
 
 /// Opens a news link; replaceable in tests.
 typedef LinkOpener = Future<void> Function(Uri url);
+
+/// Opens a done action's own page; replaceable in tests.
+typedef PageOpener = Future<void> Function(BuildContext context, Uri url);
 
 Future<void> _openInAppBrowser(Uri url) async {
   await launchUrl(url, mode: LaunchMode.inAppBrowserView);
@@ -28,6 +32,7 @@ class WirkungTab extends StatefulWidget {
     required this.opportunityRepository,
     this.doneActions = const [],
     this.openLink = _openInAppBrowser,
+    this.openPage = ActionBrowserScreen.openPage,
     this.starredStore = const StarredActionsStore(),
     super.key,
   });
@@ -36,6 +41,7 @@ class WirkungTab extends StatefulWidget {
   // The action log, oldest first.
   final List<ActionLogEntry> doneActions;
   final LinkOpener openLink;
+  final PageOpener openPage;
   final StarredActionsStore starredStore;
 
   @override
@@ -129,6 +135,7 @@ class _WirkungTabState extends State<WirkungTab> {
               starred: _starred.contains(action.opportunityId),
               onStar: () => _toggleStar(action.opportunityId),
               openLink: widget.openLink,
+              openPage: widget.openPage,
             ),
         ],
       ),
@@ -273,6 +280,7 @@ class _ActionRow extends StatefulWidget {
     required this.starred,
     required this.onStar,
     required this.openLink,
+    required this.openPage,
   });
 
   final ActionLogEntry action;
@@ -283,6 +291,7 @@ class _ActionRow extends StatefulWidget {
   final bool starred;
   final VoidCallback onStar;
   final LinkOpener openLink;
+  final PageOpener openPage;
 
   @override
   State<_ActionRow> createState() => _ActionRowState();
@@ -322,7 +331,11 @@ class _ActionRowState extends State<_ActionRow> {
                   onTapHint: 'Seite öffnen',
                   child: InkWell(
                     borderRadius: BorderRadius.circular(MiRadius.tile),
-                    onTap: () => _openUrl(action.sourceUrl),
+                    // In the app's own browser, like from the card.
+                    onTap: () {
+                      final url = Uri.tryParse(action.sourceUrl);
+                      if (url != null) widget.openPage(context, url);
+                    },
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

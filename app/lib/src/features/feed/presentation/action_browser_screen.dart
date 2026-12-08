@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -11,9 +12,16 @@ import 'widgets/done_bar.dart';
 /// refuses to be framed, so the web build opens a new tab instead). Pops
 /// with true when the user taps "Fertig", false or null otherwise.
 class ActionBrowserScreen extends StatefulWidget {
-  const ActionBrowserScreen({required this.opportunity, super.key});
+  const ActionBrowserScreen({
+    required this.url,
+    this.canComplete = false,
+    super.key,
+  });
 
-  final Opportunity opportunity;
+  final String url;
+
+  /// Shows the "Fertig" bar.
+  final bool canComplete;
 
   /// Opens [opportunity]'s source; true when the user marked it done.
   static Future<bool> open(
@@ -23,10 +31,27 @@ class ActionBrowserScreen extends StatefulWidget {
     final done = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         fullscreenDialog: true,
-        builder: (_) => ActionBrowserScreen(opportunity: opportunity),
+        builder: (_) => ActionBrowserScreen(
+          url: opportunity.sourceUrl,
+          canComplete: opportunity.kind.completesInBrowser,
+        ),
       ),
     );
     return done ?? false;
+  }
+
+  /// Opens the page of an action already done, without the "Fertig" bar.
+  static Future<void> openPage(BuildContext context, Uri url) async {
+    if (kIsWeb) {
+      await launchUrl(url, webOnlyWindowName: '_blank');
+      return;
+    }
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => ActionBrowserScreen(url: url.toString()),
+      ),
+    );
   }
 
   @override
@@ -41,7 +66,7 @@ class _ActionBrowserScreenState extends State<ActionBrowserScreen> {
   @override
   void initState() {
     super.initState();
-    _current = Uri.parse(widget.opportunity.sourceUrl);
+    _current = Uri.parse(widget.url);
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
@@ -98,7 +123,7 @@ class _ActionBrowserScreenState extends State<ActionBrowserScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.mi;
-    final canComplete = widget.opportunity.kind.completesInBrowser;
+    final canComplete = widget.canComplete;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {

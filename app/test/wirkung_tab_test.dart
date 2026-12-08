@@ -153,13 +153,17 @@ void main() {
       expect(store.saved, {'other'});
     });
 
-    testWidgets('tapping a done petition opens its page again', (tester) async {
+    testWidgets('tapping a done petition opens its page in the app browser', (
+      tester,
+    ) async {
       Uri? opened;
+      Uri? openedOutside;
       await _pump(
         tester,
         const ImpactNewsFeed(),
         [_entry('found')],
-        openLink: (url) async => opened = url,
+        openPage: (_, url) async => opened = url,
+        openLink: (url) async => openedOutside = url,
       );
 
       final handle = tester.ensureSemantics();
@@ -184,6 +188,7 @@ void main() {
         opened,
         Uri.parse('https://weact.campact.de/petitions/found'),
       );
+      expect(openedOutside, isNull);
     });
 
     testWidgets('a failed feed still lists the actions', (tester) async {
@@ -200,6 +205,7 @@ Future<void> _pump(
   ImpactNewsFeed? feed,
   List<ActionLogEntry> done, {
   LinkOpener? openLink,
+  PageOpener? openPage,
   StarredActionsStore? starredStore,
 }) async {
   // A tall phone, so every played card is built in the lazy list.
@@ -214,6 +220,7 @@ Future<void> _pump(
           opportunityRepository: _NewsRepository(feed),
           doneActions: done,
           openLink: openLink ?? (_) async {},
+          openPage: openPage ?? (_, __) async {},
           starredStore: starredStore ?? _MemoryStarStore(),
         ),
       ),
