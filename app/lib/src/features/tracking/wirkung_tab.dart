@@ -314,28 +314,50 @@ class _ActionRowState extends State<_ActionRow> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CardThumbnail(
-                look: TopicLook.forTags(action.affectedTags, action.kind),
-              ),
-              const SizedBox(width: MiSpace.base),
+              // The action's own page opens again, to share or check it.
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    AiText(
-                      action.title,
-                      style: text.titleMedium,
-                      onDark: Theme.of(context).brightness == Brightness.dark,
+                child: Semantics(
+                  container: true,
+                  button: true,
+                  onTapHint: 'Seite öffnen',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(MiRadius.tile),
+                    onTap: () => _openUrl(action.sourceUrl),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        CardThumbnail(
+                          look: TopicLook.forTags(
+                            action.affectedTags,
+                            action.kind,
+                          ),
+                        ),
+                        const SizedBox(width: MiSpace.base),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              AiText(
+                                action.title,
+                                style: text.titleMedium,
+                                onDark: Theme.of(context).brightness ==
+                                    Brightness.dark,
+                              ),
+                              const SizedBox(height: MiSpace.sm),
+                              Text(
+                                '${action.kind.label} · ${action.sourceOrg} · '
+                                'erledigt am '
+                                '${_formatDate(action.doneAt.toLocal())}',
+                                style: text.labelMedium?.copyWith(
+                                  color: colors.onTableMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: MiSpace.sm),
-                    Text(
-                      '${action.kind.label} · ${action.sourceOrg} · '
-                      'erledigt am ${_formatDate(action.doneAt.toLocal())}',
-                      style: text.labelMedium?.copyWith(
-                        color: colors.onTableMuted,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
               // Pulled up so the star lines up with the title.
@@ -414,7 +436,7 @@ class _ActionRowState extends State<_ActionRow> {
           ),
         ),
       for (final item in visible)
-        _NewsTile(item: item, onTap: () => _open(item)),
+        _NewsTile(item: item, onTap: () => _openUrl(item.url)),
       if (items.length > _collapsedCount)
         Align(
           alignment: Alignment.centerLeft,
@@ -434,8 +456,8 @@ class _ActionRowState extends State<_ActionRow> {
     ];
   }
 
-  Future<void> _open(ImpactNewsItem item) async {
-    final url = Uri.tryParse(item.url);
+  Future<void> _openUrl(String link) async {
+    final url = Uri.tryParse(link);
     if (url == null) return;
     await widget.openLink(url);
   }

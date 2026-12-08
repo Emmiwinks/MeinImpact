@@ -153,6 +153,39 @@ void main() {
       expect(store.saved, {'other'});
     });
 
+    testWidgets('tapping a done petition opens its page again', (tester) async {
+      Uri? opened;
+      await _pump(
+        tester,
+        const ImpactNewsFeed(),
+        [_entry('found')],
+        openLink: (url) async => opened = url,
+      );
+
+      final handle = tester.ensureSemantics();
+      expect(
+        tester.getSemantics(
+          find.ancestor(
+            of: findText('Petition found'),
+            matching: find.byType(InkWell),
+          ),
+        ),
+        isSemantics(
+          isButton: true,
+          hasTapAction: true,
+          label: 'Petition found\nKI-generierter Text\n'
+              'Petition · WeAct · erledigt am 09.11.2026',
+        ),
+      );
+      handle.dispose();
+
+      await tester.tap(findText('Petition found'));
+      expect(
+        opened,
+        Uri.parse('https://weact.campact.de/petitions/found'),
+      );
+    });
+
     testWidgets('a failed feed still lists the actions', (tester) async {
       await _pump(tester, null, [_entry('found')]);
 
