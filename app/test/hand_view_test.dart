@@ -17,6 +17,7 @@ import 'package:meinimpact/src/features/feed/domain/topic_tags.g.dart';
 import 'package:meinimpact/src/features/feed/domain/user_profile.dart';
 import 'package:meinimpact/src/features/feed/presentation/aktionen_tab.dart';
 import 'package:meinimpact/src/features/feed/presentation/hand/action_card.dart';
+import 'package:meinimpact/src/features/feed/presentation/hand/hand_view.dart';
 import 'package:meinimpact/src/features/feed/presentation/hand/topic_art.dart';
 import 'package:meinimpact/src/features/tracking/domain/action_log.dart';
 import 'package:meinimpact/src/features/tracking/domain/impact_news.dart';
@@ -536,10 +537,66 @@ void main() {
       expect(_fanAt('Karte 1 von 2'), findsOneWidget);
     });
 
-    testWidgets('while loading, the deck lies face down', (tester) async {
-      await tester.pumpWidget(_Tab(pool: _pool(1), slow: true));
+    testWidgets('while loading, the deck is shuffled face down', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _Tab(pool: _pool(1), loadTime: const Duration(seconds: 2)),
+      );
       await tester.pump();
       expect(findText('Deine Karten werden gemischt …'), findsOneWidget);
+      expect(tester.hasRunningAnimations, isTrue);
+      // The cards move: the stack looks different a moment later.
+      List<Matrix4> cards() => [
+            for (final t in tester.widgetList<Transform>(
+              find.descendant(
+                of: find.byType(HandLoading),
+                matching: find.byType(Transform),
+              ),
+            ))
+              t.transform,
+          ];
+      final before = cards();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(cards(), isNot(equals(before)));
+      await tester.pumpAndSettle();
+      expect(find.byType(HandLoading), findsNothing);
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('a slow load says so', (tester) async {
+      await tester.pumpWidget(
+        _Tab(pool: _pool(1), loadTime: const Duration(seconds: 20)),
+      );
+      await tester.pump();
+      await tester.pump(kHandSlowAfter - const Duration(milliseconds: 100));
+      expect(findText('Das dauert gerade etwas länger …'), findsNothing);
+      await tester.pump(const Duration(milliseconds: 100));
+      // The new line fades in over the old one.
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(MiMotion.settle);
+      }
+      expect(findText('Das dauert gerade etwas länger …'), findsOneWidget);
+      expect(findText('Deine Karten werden gemischt …'), findsNothing);
+      await tester.pump(const Duration(seconds: 20));
+      await tester.pumpAndSettle();
+      expect(find.byType(HandLoading), findsNothing);
+    });
+
+    testWidgets('with animations off, the deck lies still while loading', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _Tab(
+          pool: _pool(1),
+          loadTime: const Duration(seconds: 2),
+          disableAnimations: true,
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(HandLoading), findsOneWidget);
+      expect(tester.hasRunningAnimations, isFalse);
+      await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
     });
   });
@@ -1010,13 +1067,14 @@ class _Tab extends StatefulWidget {
   _Tab({
     required this.pool,
     this.done = false,
-    this.slow = false,
+    this.loadTime = Duration.zero,
     this.disableAnimations = false,
   });
 
   final List<Opportunity> pool;
   final bool done;
-  final bool slow;
+  // How long the pool takes to arrive.
+  final Duration loadTime;
   final bool disableAnimations;
   final played = <String>[];
   final dismissed = <String>{};
@@ -1027,7 +1085,7 @@ class _Tab extends StatefulWidget {
 }
 
 class _TabState extends State<_Tab> {
-  late final _repository = _Repository(widget.pool, slow: widget.slow);
+  late final _repository = _Repository(widget.pool, loadTime: widget.loadTime);
   final _doneIds = <String>{};
 
   @override
@@ -1063,16 +1121,16 @@ class _TabState extends State<_Tab> {
 }
 
 class _Repository implements OpportunityRepository {
-  _Repository(this.items, {this.slow = false});
+  _Repository(this.items, {this.loadTime = Duration.zero});
 
   final List<Opportunity> items;
-  final bool slow;
+  final Duration loadTime;
   int fetches = 0;
 
   @override
   Future<List<Opportunity>> pool({String? kreis}) async {
     fetches++;
-    if (slow) await Future<void>.delayed(const Duration(milliseconds: 50));
+    if (loadTime > Duration.zero) await Future<void>.delayed(loadTime);
     return items;
   }
 

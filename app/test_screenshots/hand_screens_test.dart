@@ -1,6 +1,7 @@
 // Renders the redesigned screens with the real fonts at phone size and
 // writes PNGs to ../.impeccable/review/ for the design review. Not part of
 // the normal suite: run with `flutter test test_screenshots`.
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -56,6 +57,9 @@ void main() {
     Future<void> Function(WidgetTester tester)? act,
     // False to catch a motion midway: [act] then pumps itself.
     bool settle = true,
+    // The pool never arrives: the hand stays loading.
+    bool loading = false,
+    String out = _out,
   }) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3;
@@ -80,7 +84,11 @@ void main() {
           theme: miTheme(Brightness.light),
           darkTheme: miTheme(Brightness.dark),
           home: MainTabScreen(
-            opportunityRepository: _Pool(pool ?? _opportunities(), news),
+            opportunityRepository: _Pool(
+              pool ?? _opportunities(),
+              news,
+              loading,
+            ),
             profile: profile,
             doneActions: doneActions,
             doneIds: ActionLog(doneActions).doneIds,
@@ -106,14 +114,31 @@ void main() {
           as RenderRepaintBoundary;
       final image = await boundary.toImage(pixelRatio: pixelRatio);
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      final file = File('$_out/$name.png');
+      final file = File('$out/$name.png');
       await file.parent.create(recursive: true);
       await file.writeAsBytes(bytes!.buffer.asUint8List());
     });
+    // Still loading: away with the shuffle and its timer.
+    if (loading) await tester.pumpWidget(const SizedBox());
     debugDisableShadows = true;
   }
 
   testWidgets('hand, dark', (t) => shoot(t, 'phone-hand-dark'));
+  // The shuffle while the pool loads, caught mid-swing.
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'loading, ${brightness.name}',
+      (t) => shoot(
+        t,
+        'phone-loading-${brightness.name}',
+        brightness: brightness,
+        loading: true,
+        settle: false,
+        out: 'build/review',
+        act: (t) => t.pump(const Duration(milliseconds: 330)),
+      ),
+    );
+  }
   testWidgets(
     'hand, light',
     (t) => shoot(t, 'phone-hand-light', brightness: Brightness.light),
@@ -1417,13 +1442,20 @@ Opportunity _o(
     );
 
 class _Pool implements OpportunityRepository {
-  _Pool(this.items, [this.news = const ImpactNewsFeed()]);
+  _Pool(
+    this.items, [
+    this.news = const ImpactNewsFeed(),
+    this.loading = false,
+  ]);
 
   final List<Opportunity> items;
   final ImpactNewsFeed news;
+  // Never arrives.
+  final bool loading;
 
   @override
-  Future<List<Opportunity>> pool({String? kreis}) async => items;
+  Future<List<Opportunity>> pool({String? kreis}) =>
+      loading ? Completer<List<Opportunity>>().future : Future.value(items);
 
   @override
   Future<PlzLookup?> locate(String plz) async => null;
