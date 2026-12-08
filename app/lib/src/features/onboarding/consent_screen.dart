@@ -90,6 +90,15 @@ class _ConsentScreenState extends State<ConsentScreen> {
                         ),
                       ),
                       const _Fact(
+                        icon: Icons.mic_none_rounded,
+                        text: TextSpan(
+                          text: 'Diktierst du, macht die Spracherkennung '
+                              'deines Handys aus Sprache Text, je nach Handy '
+                              'über einen Dienst wie Google. Aufnahmen '
+                              'bekommen wir nicht.',
+                        ),
+                      ),
+                      const _Fact(
                         icon: Icons.chat_bubble_outline_rounded,
                         text: TextSpan(
                           text: 'Wenn du uns Feedback gibst, etwa warum du '

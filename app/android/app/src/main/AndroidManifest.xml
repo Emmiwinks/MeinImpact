@@ -5,6 +5,10 @@
     <!-- Scheduled notifications survive a restart. No exact alarms: a few
          minutes late is fine. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <!-- Dictating the letter notes (speech_to_text). Asked for on the first
+         tap of the microphone only. No Bluetooth permissions: headsets are
+         not needed for this. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <!-- allowBackup off: the profile and the action log (political
          participation) stay on this device only, never in a cloud backup;
          Keystore-encrypted values could not be read after a restore
@@ -70,6 +74,11 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- Android 11+: lets the app see the phone's speech recognition
+             service for dictation. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
         </intent>
     </queries>
 </manifest>

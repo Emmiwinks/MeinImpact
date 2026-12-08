@@ -248,6 +248,7 @@ Big, solid and named after the act.
 - **Play button (on a card):** ink fill, card-stock label, Albert Sans 800 16px, full card width. The same button sits on both faces of the card.
 - **Button on the table** (message states such as "Nochmal versuchen", onboarding's "Weiter" and "Fertig", "Brief erstellen", the "Fertig" bar; `MiColors.tableButton`): inverts the table, on-table colour as fill and table colour as label (stock on ink in dark mode, ink on stone in light), 200px minimum width.
 - **Text button:** on-table colour, Albert Sans 800 15px, 48px minimum target ("Alle 7 ansehen").
+- **Dictation (letter notes, Android only):** a round outlined icon button with a microphone, right-aligned under the notes field (on-table colour, on-table-muted outline). While listening it turns into a filled stop button (on-table fill, table-colour icon) with "Ich höre zu …" in Label type to its left. No sound or vibration of our own.
 - **Labels:** always the concrete action for the opportunity's kind ("Petition unterschreiben"), never a generic "Mitmachen" or "Los".
 
 ### Chips

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_email_sender/flutter_email_sender.dart';
 
 import '../../../app/theme/mi_theme.dart';
+import '../../../core/speech/speech_input.dart';
 import '../../../core/usage/usage.dart';
 import '../domain/letter_recipients.dart';
 import '../domain/opportunity.dart';
@@ -10,6 +11,7 @@ import '../domain/opportunity_repository.dart';
 import 'hand/topic_art.dart';
 import 'widgets/ai_mark.dart';
 import 'widgets/done_bar.dart';
+import 'widgets/letter_dictation.dart';
 
 /// The letter to the members of a body about to vote on a council decision:
 /// the user's notes for the AI, the drafted letter (editable), then their
@@ -21,6 +23,7 @@ class LetterScreen extends StatefulWidget {
     required this.repository,
     required this.onViewPaper,
     this.sendMail = FlutterEmailSender.send,
+    this.speech,
     super.key,
   });
 
@@ -30,6 +33,8 @@ class LetterScreen extends StatefulWidget {
   final VoidCallback onViewPaper;
   // The platform mail composer; replaceable in tests.
   final Future<EmailSendResult> Function(Email email) sendMail;
+  // Dictation into the notes; the phone's recognizer unless replaced.
+  final SpeechInput? speech;
 
   /// Opens the letter for [opportunity]; true when the user marked it done.
   static Future<bool> open(
@@ -280,6 +285,11 @@ class _LetterScreenState extends State<LetterScreen> {
               maxLength: 1000,
               style: textTheme.bodyLarge,
               textCapitalization: TextCapitalization.sentences,
+            ),
+            LetterDictation(
+              controller: _notes,
+              enabled: !streaming,
+              speech: widget.speech,
             ),
             const SizedBox(height: MiSpace.sm),
             // Once there is a letter, sending it is the main step; drafting
