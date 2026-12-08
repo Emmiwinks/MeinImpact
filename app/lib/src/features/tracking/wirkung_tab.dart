@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/theme/mi_theme.dart';
 import '../feed/domain/opportunity_repository.dart';
+import '../feed/presentation/action_browser_screen.dart';
 import '../feed/presentation/hand/hand_view.dart';
 import '../feed/presentation/hand/topic_art.dart';
 import '../feed/presentation/widgets/ai_mark.dart';
@@ -12,12 +12,9 @@ import 'data/starred_actions_store.dart';
 import 'domain/action_log.dart';
 import 'domain/impact_news.dart';
 
-/// Opens a news link; replaceable in tests.
-typedef LinkOpener = Future<void> Function(Uri url);
-
-Future<void> _openInAppBrowser(Uri url) async {
-  await launchUrl(url, mode: LaunchMode.inAppBrowserView);
-}
+/// Opens a done action's page or a news article in the app's own browser;
+/// replaceable in tests.
+typedef PageOpener = Future<void> Function(BuildContext context, Uri url);
 
 /// "Wirkung" tab: the pile of played cards. Every action the user marked
 /// done, newest first, each with what Mein Impact found about it. The whole
@@ -27,7 +24,7 @@ class WirkungTab extends StatefulWidget {
   const WirkungTab({
     required this.opportunityRepository,
     this.doneActions = const [],
-    this.openLink = _openInAppBrowser,
+    this.openPage = ActionBrowserScreen.openPage,
     this.starredStore = const StarredActionsStore(),
     super.key,
   });
@@ -35,7 +32,7 @@ class WirkungTab extends StatefulWidget {
   final OpportunityRepository opportunityRepository;
   // The action log, oldest first.
   final List<ActionLogEntry> doneActions;
-  final LinkOpener openLink;
+  final PageOpener openPage;
   final StarredActionsStore starredStore;
 
   @override
@@ -128,7 +125,7 @@ class _WirkungTabState extends State<WirkungTab> {
               failed: _failed,
               starred: _starred.contains(action.opportunityId),
               onStar: () => _toggleStar(action.opportunityId),
-              openLink: widget.openLink,
+              openPage: widget.openPage,
             ),
         ],
       ),
@@ -272,7 +269,7 @@ class _ActionRow extends StatefulWidget {
     required this.failed,
     required this.starred,
     required this.onStar,
-    required this.openLink,
+    required this.openPage,
   });
 
   final ActionLogEntry action;
@@ -282,7 +279,7 @@ class _ActionRow extends StatefulWidget {
   final bool failed;
   final bool starred;
   final VoidCallback onStar;
-  final LinkOpener openLink;
+  final PageOpener openPage;
 
   @override
   State<_ActionRow> createState() => _ActionRowState();
@@ -314,28 +311,51 @@ class _ActionRowState extends State<_ActionRow> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CardThumbnail(
-                look: TopicLook.forTags(action.affectedTags, action.kind),
-              ),
-              const SizedBox(width: MiSpace.base),
+              // The action's own page opens again, to share or check it.
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    AiText(
-                      action.title,
-                      style: text.titleMedium,
-                      onDark: Theme.of(context).brightness == Brightness.dark,
+                child: Semantics(
+                  container: true,
+                  button: true,
+                  onTapHint: 'Seite öffnen',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(MiRadius.tile),
+                    // In the app's own browser, like from the card.
+                    onTap: () => _openUrl(action.sourceUrl),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        CardThumbnail(
+                          look: TopicLook.forTags(
+                            action.affectedTags,
+                            action.kind,
+                          ),
+                        ),
+                        const SizedBox(width: MiSpace.base),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              AiText(
+                                action.title,
+                                style: text.titleMedium,
+                                onDark: Theme.of(context).brightness ==
+                                    Brightness.dark,
+                              ),
+                              const SizedBox(height: MiSpace.sm),
+                              Text(
+                                '${action.kind.label} · ${action.sourceOrg} · '
+                                'erledigt am '
+                                '${_formatDate(action.doneAt.toLocal())}',
+                                style: text.labelMedium?.copyWith(
+                                  color: colors.onTableMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: MiSpace.sm),
-                    Text(
-                      '${action.kind.label} · ${action.sourceOrg} · '
-                      'erledigt am ${_formatDate(action.doneAt.toLocal())}',
-                      style: text.labelMedium?.copyWith(
-                        color: colors.onTableMuted,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
               // Pulled up so the star lines up with the title.
@@ -414,7 +434,7 @@ class _ActionRowState extends State<_ActionRow> {
           ),
         ),
       for (final item in visible)
-        _NewsTile(item: item, onTap: () => _open(item)),
+        _NewsTile(item: item, onTap: () => _openUrl(item.url)),
       if (items.length > _collapsedCount)
         Align(
           alignment: Alignment.centerLeft,
@@ -434,10 +454,10 @@ class _ActionRowState extends State<_ActionRow> {
     ];
   }
 
-  Future<void> _open(ImpactNewsItem item) async {
-    final url = Uri.tryParse(item.url);
+  Future<void> _openUrl(String link) async {
+    final url = Uri.tryParse(link);
     if (url == null) return;
-    await widget.openLink(url);
+    await widget.openPage(context, url);
   }
 }
 
