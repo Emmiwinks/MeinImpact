@@ -34,6 +34,9 @@ class HandView extends StatefulWidget {
     this.throwHint = false,
     this.turnHint = false,
     this.onTurnHinted,
+    this.onPassed,
+    this.onPulled,
+    this.onReshuffle,
     this.doneIds = const {},
     super.key,
   });
@@ -60,6 +63,14 @@ class HandView extends StatefulWidget {
   final bool turnHint;
   // The turn hint has run (or was cut short by the user).
   final VoidCallback? onTurnHinted;
+  // The user swiped past this card: it was the front card, and they moved
+  // on. Swiping back does not count; each card is reported once.
+  final ValueChanged<RankedOpportunity>? onPassed;
+  // The user took this card into the hand from "Alle ansehen".
+  final ValueChanged<RankedOpportunity>? onPulled;
+  // "Neu mischen" on the closing card: deal the next cards. Hidden
+  // without it, or when every open card is in the hand already.
+  final VoidCallback? onReshuffle;
 
   @override
   State<HandView> createState() => _HandViewState();
@@ -85,6 +96,9 @@ class _HandViewState extends State<HandView> with TickerProviderStateMixin {
   late final AnimationController _hint;
   // The front card is still to turn over and back once.
   late bool _peek = widget.turnHint;
+  // The front card's index, to tell which cards the user swiped past.
+  var _front = 0;
+  final _passed = <String>{};
 
   bool get _throwHinted => widget.throwHint && widget.onThrow != null;
 
@@ -122,7 +136,15 @@ class _HandViewState extends State<HandView> with TickerProviderStateMixin {
   }
 
   void _onPosition() {
-    if (_position.value.round() != 0) _endHint();
+    final front = _position.value.round();
+    if (front != 0) _endHint();
+    if (front > _front) {
+      final hand = _hand;
+      for (var i = _front; i < front && i < hand.length; i++) {
+        if (_passed.add(hand[i].opportunity.id)) widget.onPassed?.call(hand[i]);
+      }
+    }
+    _front = front;
   }
 
   void _onCarrying() {
@@ -264,6 +286,9 @@ class _HandViewState extends State<HandView> with TickerProviderStateMixin {
       ),
     );
     if (picked == null || !mounted) return;
+    for (final r in widget.opportunities) {
+      if (r.opportunity.id == picked) widget.onPulled?.call(r);
+    }
     setState(() {
       _pulled
         ..remove(picked)
@@ -329,6 +354,7 @@ class _HandViewState extends State<HandView> with TickerProviderStateMixin {
                 contentOpacity: contentOpacity,
                 onShowAll: _showAll,
                 onRestart: () => _fanKey.currentState?.animateTo(0),
+                onReshuffle: widget.onReshuffle,
               ),
             ),
           ),
@@ -885,6 +911,7 @@ class _EndCard extends StatelessWidget {
     required this.contentOpacity,
     required this.onShowAll,
     required this.onRestart,
+    this.onReshuffle,
   });
 
   final int dealt;
@@ -892,6 +919,7 @@ class _EndCard extends StatelessWidget {
   final double contentOpacity;
   final VoidCallback onShowAll;
   final VoidCallback onRestart;
+  final VoidCallback? onReshuffle;
 
   @override
   Widget build(BuildContext context) {
@@ -963,7 +991,24 @@ class _EndCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: MiSpace.base),
-                  if (more) ...[
+                  if (more && onReshuffle != null) ...[
+                    FilledButton.icon(
+                      onPressed: onReshuffle,
+                      icon: const Icon(Icons.shuffle, size: 18),
+                      label: const Text('Neu mischen'),
+                    ),
+                    const SizedBox(height: MiSpace.sm),
+                    OutlinedButton(
+                      // On card stock, not the table.
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: colors.onCard,
+                        side: BorderSide(color: colors.onCardMuted),
+                      ),
+                      onPressed: onShowAll,
+                      child: Text('Alle $total ansehen'),
+                    ),
+                    const SizedBox(height: MiSpace.xs),
+                  ] else if (more) ...[
                     FilledButton(
                       onPressed: onShowAll,
                       child: Text('Alle $total ansehen'),

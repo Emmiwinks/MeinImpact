@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -10,8 +12,10 @@ import '../../tracking/domain/action_log.dart';
 import '../../tracking/domain/progress.dart';
 import '../../tracking/streak_flame.dart';
 import '../data/bundled_cards.dart';
+import '../data/hand_deal.dart';
 import '../data/hand_hints.dart';
 import '../data/hand_mix.dart';
+import '../data/ignored_cards.dart';
 import '../data/opportunity_relevance_ranker.dart';
 import '../domain/interest_config.dart';
 import '../domain/interest_weights.dart';
@@ -47,6 +51,13 @@ typedef LetterOpener = Future<bool> Function(
 /// profile edit), not on learned interest signals, so the hand does not
 /// shuffle under the user's finger. Actions the user marked done leave the
 /// hand.
+///
+/// Each app start (a new tab instance), each profile edit and "Neu mischen"
+/// deal a new hand: cards the user swiped past without doing anything with
+/// them are marked ignored ([IgnoredCards]) and sit out, so the next ranks
+/// move up. Opening, starting, throwing away or picking a card from "Alle
+/// ansehen" counts as doing something and clears its mark. Coming back
+/// from the background keeps the hand as it is.
 class AktionenTab extends StatefulWidget {
   const AktionenTab({
     required this.opportunityRepository,
@@ -62,6 +73,8 @@ class AktionenTab extends StatefulWidget {
     this.dismissedIds = const {},
     this.onDismissed,
     this.isWeb = kIsWeb,
+    this.ignoredStore,
+    this.clock = DateTime.now,
     super.key,
   });
 
@@ -89,16 +102,30 @@ class AktionenTab extends StatefulWidget {
   final ValueChanged<Set<String>>? onDismissed;
   // The web teaser build; replaceable in tests.
   final bool isWeb;
+  // Where the ignored-card marks are kept, on the device only; for this
+  // tab instance only without one (tests, demos).
+  final IgnoredCardsStore? ignoredStore;
+  final DateTime Function() clock;
 
   @override
   State<AktionenTab> createState() => _AktionenTabState();
 }
 
 class _AktionenTabState extends State<AktionenTab> with WidgetsBindingObserver {
+  late final IgnoredCardsStore _ignoredStore =
+      widget.ignoredStore ?? InMemoryIgnoredCardsStore();
   late Future<List<RankedOpportunity>> _future;
   // The fetched pool, kept so a profile edit re-ranks without a refetch.
   List<Opportunity>? _pool;
   bool _loadFailed = false;
+  // The marks as they are now, loaded once per tab, and as they were when
+  // this hand was dealt: the hand only changes with the next deal.
+  IgnoredCards? _ignored;
+  var _dealtWith = const IgnoredCards();
+  // Counts deals; a new one starts the hand afresh.
+  var _deal = 0;
+  // Opportunity ids the user did something with in this hand.
+  final _engaged = <String>{};
 
   @override
   void initState() {
@@ -112,6 +139,7 @@ class _AktionenTabState extends State<AktionenTab> with WidgetsBindingObserver {
     super.didUpdateWidget(old);
     final pool = _pool;
     if (widget.profileRevision != old.profileRevision && pool != null) {
+      _newDeal(pool);
       _future = Future.value(_rank(pool));
     }
   }
@@ -144,11 +172,52 @@ class _AktionenTabState extends State<AktionenTab> with WidgetsBindingObserver {
         kreis: widget.profile.home?.kreis,
       );
       _pool = pool;
+      _ignored ??= await _ignoredStore.load();
+      _newDeal(pool);
       return _rank(pool);
     } catch (_) {
       _loadFailed = true;
       rethrow;
     }
+  }
+
+  // Drops the marks that no longer count (profile changed, expired, card
+  // gone) and freezes them for the next hand.
+  void _newDeal(List<Opportunity> pool) {
+    final current = (_ignored ?? const IgnoredCards()).current(
+      profileKey: handProfileKey(widget.profile),
+      now: widget.clock(),
+      poolIds: {for (final o in pool) o.id},
+    );
+    _ignored = current;
+    _dealtWith = current;
+    _engaged.clear();
+    _deal++;
+    unawaited(_ignoredStore.save(current));
+  }
+
+  void _reshuffle() {
+    final pool = _pool;
+    if (pool == null) return;
+    setState(() => _newDeal(pool));
+  }
+
+  // Swiped past without doing anything with it.
+  void _passed(RankedOpportunity ranked) {
+    final ignored = _ignored;
+    if (ignored == null || cardIds(ranked).any(_engaged.contains)) return;
+    _ignored = ignored.mark(ranked, widget.clock());
+    unawaited(_ignoredStore.save(_ignored!));
+  }
+
+  void _engage(RankedOpportunity ranked) {
+    _engaged.addAll(cardIds(ranked));
+    final ignored = _ignored;
+    if (ignored == null) return;
+    final cleared = ignored.unmark(ranked);
+    if (identical(cleared, ignored)) return;
+    _ignored = cleared;
+    unawaited(_ignoredStore.save(cleared));
   }
 
   List<RankedOpportunity> _rank(List<Opportunity> pool) =>
@@ -194,6 +263,7 @@ class _AktionenTabState extends State<AktionenTab> with WidgetsBindingObserver {
   // A card pulled off the hand: why, if the user says. Resolves to false
   // when they keep it after all.
   Future<bool> _throwAway(RankedOpportunity ranked, int position) async {
+    _engage(ranked);
     final verdict = await showCardReasonSheet(context);
     if (verdict?.keep ?? false) return false;
     Usage.current.count(UsageEvent.cardDismissed);
@@ -257,7 +327,7 @@ class _AktionenTabState extends State<AktionenTab> with WidgetsBindingObserver {
         }
         final pool = snapshot.data ?? const <RankedOpportunity>[];
         // Mixed after the done ones are out, so the hand on screen is mixed
-        final opportunities = mixHand(
+        final opportunities = dealHand(
           bundleCards(
             [
               for (final r in pool)
@@ -265,6 +335,7 @@ class _AktionenTabState extends State<AktionenTab> with WidgetsBindingObserver {
             ],
             doneIds: widget.doneIds,
           ),
+          ignored: _dealtWith,
           handSize: kHandSize,
           anyLocal: widget.profile.browsing,
         );
@@ -282,14 +353,19 @@ class _AktionenTabState extends State<AktionenTab> with WidgetsBindingObserver {
                 );
         }
         return HandView(
+          key: ValueKey(_deal),
           opportunities: opportunities,
           doneIds: widget.doneIds,
           actionLabel: (opportunity) => widget.isWeb
               ? 'In der App mitmachen'
               : opportunity.kind.callToAction,
-          onPlay: (ranked) => _takeAction(ranked.opportunity),
+          onPlay: (ranked) {
+            _engage(ranked);
+            return _takeAction(ranked.opportunity);
+          },
           onPlayed: (ranked) => _complete(ranked.opportunity),
           onOpened: (ranked) {
+            _engage(ranked);
             Usage.current.count(UsageEvent.cardTurned);
             HandHints.current.markTurnSeen();
             Notifications.current.lookedAt(ranked.opportunity);
@@ -303,6 +379,10 @@ class _AktionenTabState extends State<AktionenTab> with WidgetsBindingObserver {
           throwHint: widget.dismissedIds.isEmpty,
           turnHint: !HandHints.current.turnSeen,
           onTurnHinted: HandHints.current.markTurnSeen,
+          onPassed: _passed,
+          onPulled: _engage,
+          // The web teaser has one hand only.
+          onReshuffle: widget.isWeb ? null : _reshuffle,
         );
       },
     );

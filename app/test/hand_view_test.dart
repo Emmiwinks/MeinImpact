@@ -7,6 +7,7 @@ import 'package:meinimpact/src/app/main_tab_screen.dart';
 import 'package:meinimpact/src/app/theme/mi_theme.dart';
 import 'package:meinimpact/src/core/feedback/beta_feedback.dart';
 import 'package:meinimpact/src/features/feed/data/hand_hints.dart';
+import 'package:meinimpact/src/features/feed/data/ignored_cards.dart';
 import 'package:meinimpact/src/features/feed/data/opportunity_relevance_ranker.dart';
 import 'package:meinimpact/src/features/feed/domain/interest_weights.dart';
 import 'package:meinimpact/src/features/feed/domain/letter_recipients.dart';
@@ -358,6 +359,63 @@ void main() {
       await tester.tap(findText('Zurück zur ersten Karte'));
       await tester.pumpAndSettle();
       expect(_fanAt('Karte 1 von 5'), findsOneWidget);
+    });
+
+    testWidgets('Neu mischen deals the next cards and marks the seen ones',
+        (tester) async {
+      final store = InMemoryIgnoredCardsStore();
+      await tester.pumpWidget(_Tab(pool: _pool(12), ignoredStore: store));
+      await tester.pumpAndSettle();
+
+      final first = await _swipeThrough(tester, 5);
+      expect(_fanAt('Ende deiner Hand'), findsOneWidget);
+      expect(store.cards.marks.keys, unorderedEquals(first));
+
+      await tester.tap(findText('Neu mischen'));
+      await tester.pumpAndSettle();
+
+      expect(_fanAt('Karte 1 von 5'), findsOneWidget);
+      final second = await _swipeThrough(tester, 5);
+      expect(second.toSet().intersection(first.toSet()), isEmpty);
+      // Everything is still one tap away.
+      expect(findText('Alle 12 ansehen'), findsOneWidget);
+    });
+
+    testWidgets('the next app start skips ignored cards, not touched ones',
+        (tester) async {
+      final store = InMemoryIgnoredCardsStore();
+      await tester.pumpWidget(_Tab(pool: _pool(12), ignoredStore: store));
+      await tester.pumpAndSettle();
+
+      // Turned over: that counts as doing something with it.
+      final touched = _front(tester);
+      await tester.tap(findText('Frage $touched?'));
+      await tester.pumpAndSettle();
+      final first = await _swipeThrough(tester, 5);
+      expect(store.cards.marks.keys, isNot(contains(touched)));
+
+      // A fresh tab instance, as after closing and reopening the app.
+      await tester.pumpWidget(
+        _Tab(key: UniqueKey(), pool: _pool(12), ignoredStore: store),
+      );
+      await tester.pumpAndSettle();
+
+      final next = await _swipeThrough(tester, 5);
+      expect(next.first, touched);
+      expect(
+        next.skip(1).toSet().intersection(first.toSet()),
+        isEmpty,
+      );
+    });
+
+    testWidgets('no Neu mischen when the hand holds every card',
+        (tester) async {
+      await tester.pumpWidget(_Tab(pool: _pool(3)));
+      await tester.pumpAndSettle();
+
+      await _swipeThrough(tester, 3);
+      expect(_fanAt('Ende deiner Hand'), findsOneWidget);
+      expect(findText('Neu mischen'), findsNothing);
     });
 
     testWidgets('a hand holding everything says there is no more', (
@@ -994,6 +1052,24 @@ void main() {
   });
 }
 
+String _front(WidgetTester tester) => tester
+    .widgetList<ActionCard>(find.byType(ActionCard))
+    .firstWhere((c) => c.isFront)
+    .ranked
+    .opportunity
+    .id;
+
+// Swipes through the whole hand to the closing card; the fronts on the way.
+Future<List<String>> _swipeThrough(WidgetTester tester, int cards) async {
+  final fronts = <String>[];
+  for (var i = 0; i < cards; i++) {
+    fronts.add(_front(tester));
+    await tester.flingFrom(const Offset(400, 300), const Offset(-250, 0), 900);
+    await tester.pumpAndSettle();
+  }
+  return fronts;
+}
+
 // The fan's own node; its children's words follow the label.
 Finder _fanAt(String label) => find.bySemanticsLabel(RegExp('^$label'));
 
@@ -1069,6 +1145,8 @@ class _Tab extends StatefulWidget {
     this.done = false,
     this.loadTime = Duration.zero,
     this.disableAnimations = false,
+    this.ignoredStore,
+    super.key,
   });
 
   final List<Opportunity> pool;
@@ -1076,6 +1154,7 @@ class _Tab extends StatefulWidget {
   // How long the pool takes to arrive.
   final Duration loadTime;
   final bool disableAnimations;
+  final IgnoredCardsStore? ignoredStore;
   final played = <String>[];
   final dismissed = <String>{};
   final signals = <(List<String>, InterestSignal)>[];
@@ -1114,6 +1193,7 @@ class _TabState extends State<_Tab> {
           onDismissed: (ids) => setState(() => widget.dismissed.addAll(ids)),
           onInterestSignal: (tags, signal) =>
               widget.signals.add((tags, signal)),
+          ignoredStore: widget.ignoredStore,
         ),
       ),
     );

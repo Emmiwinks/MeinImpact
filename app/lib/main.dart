@@ -14,6 +14,7 @@ import 'src/core/security/installation_id_store.dart';
 import 'src/core/security/token_store.dart';
 import 'src/core/usage/usage.dart';
 import 'src/features/feed/data/dismissed_cards_store.dart';
+import 'src/features/feed/data/ignored_cards.dart';
 import 'src/features/feed/data/hand_hints.dart';
 import 'src/features/feed/data/remote_opportunity_repository.dart';
 import 'src/features/notifications/notifications.dart';
@@ -66,6 +67,7 @@ void main() async {
       actionLogStore: actionLogStore,
       initialActionLog: initialActionLog,
       dismissedStore: dismissedStore,
+      ignoredStore: const SecureIgnoredCardsStore(),
       initialDismissed: initialDismissed,
       appearanceStore: appearanceStore,
       initialThemeMode: initialThemeMode,
