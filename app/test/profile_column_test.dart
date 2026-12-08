@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meinimpact/src/app/theme/mi_theme.dart';
+import 'package:meinimpact/src/features/faq/faq_entries.dart';
 import 'package:meinimpact/src/features/feed/domain/interest_weights.dart';
 import 'package:meinimpact/src/features/feed/domain/topic_tags.g.dart';
 import 'package:meinimpact/src/features/feed/domain/user_profile.dart';
@@ -37,6 +38,23 @@ void main() {
       expect(find.text(pole), findsOneWidget);
     }
     expect(find.text('Neu malen'), findsOneWidget);
+  });
+
+  testWidgets('the FAQ row opens the questions, and answers expand',
+      (tester) async {
+    await _pump(tester, const UserProfile());
+
+    await tester.ensureVisible(find.byKey(const ValueKey('row-faq')));
+    await tester.tap(find.byKey(const ValueKey('row-faq')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Fragen und Antworten'), findsWidgets);
+    expect(find.text(kFaqEntries.first.question), findsOneWidget);
+    expect(find.text(kFaqEntries.first.answer), findsNothing);
+
+    await tester.tap(find.text(kFaqEntries.first.question));
+    await tester.pumpAndSettle();
+    expect(find.text(kFaqEntries.first.answer), findsOneWidget);
   });
 
   testWidgets('without answers it says so', (tester) async {
