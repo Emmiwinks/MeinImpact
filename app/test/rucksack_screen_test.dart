@@ -71,8 +71,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('2 ausgewählt'), findsOneWidget);
 
-    // Tapping the faint outline takes it out again.
-    await tester.tap(find.text('Vermieter:in'));
+    // Tapping the faint outline with its cross takes it out again.
+    await tester.tap(find.textContaining('Vermieter:in'));
     await tester.pumpAndSettle();
     expect(find.text('1 ausgewählt'), findsOneWidget);
 
@@ -82,6 +82,35 @@ void main() {
     expect(result!.mdbName, 'Jana Beispiel');
     expect(result!.mdbWahlkreis, 'Dresden I');
     expect(result!.lebenslagen, {'mieter'});
+  });
+
+  testWidgets('a packed tag shows a cross, and tapping it takes it out',
+      (tester) async {
+    UserProfile? result;
+    await pump(tester, (p) => result = p);
+    await enterPlz(tester);
+    await tester.tap(find.text('Weiter'));
+    await tester.pumpAndSettle();
+
+    final cross = find.byIcon(Icons.close_rounded);
+    expect(cross, findsNothing);
+
+    await tester.tap(find.text('Mieter:in'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 ausgewählt'), findsOneWidget);
+    expect(cross, findsOneWidget);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Mieter:in')).hint,
+      'Tippen nimmt es wieder raus',
+    );
+
+    await tester.tap(cross);
+    await tester.pumpAndSettle();
+    expect(find.text('Noch nichts ausgewählt'), findsOneWidget);
+    expect(cross, findsNothing);
+
+    await tester.tap(find.text('Fertig'));
+    expect(result!.lebenslagen, isEmpty);
   });
 
   testWidgets('the PLZ is required: no skipping, Weiter waits for it',
