@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -1071,9 +1072,35 @@ class HandMessage extends StatelessWidget {
   }
 }
 
-/// While the hand is being fetched: the deck, face down.
-class HandLoading extends StatelessWidget {
+/// How long the deck shuffles before the loading line says it is slow.
+const kHandSlowAfter = Duration(seconds: 6);
+
+/// While the hand is being fetched: the deck, face down, being shuffled.
+/// The pool arrives in one response of unknown length, so there is no
+/// honest percentage to show; the shuffle only says that something is
+/// happening, and after [kHandSlowAfter] the line says it takes longer.
+class HandLoading extends StatefulWidget {
   const HandLoading({super.key});
+
+  @override
+  State<HandLoading> createState() => _HandLoadingState();
+}
+
+class _HandLoadingState extends State<HandLoading> {
+  late final Timer _slowTimer;
+  bool _slow = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _slowTimer = Timer(kHandSlowAfter, () => setState(() => _slow = true));
+  }
+
+  @override
+  void dispose() {
+    _slowTimer.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1084,14 +1111,20 @@ class HandLoading extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const _FaceDownCards(),
+            const _FaceDownCards(shuffling: true),
             const SizedBox(height: MiSpace.lg),
-            Text(
-              'Deine Karten werden gemischt …',
-              style: Theme.of(context)
-                  .textTheme
-                  .bodyMedium
-                  ?.copyWith(color: colors.onTableMuted),
+            AnimatedSwitcher(
+              duration: MiMotion.settle,
+              child: Text(
+                _slow
+                    ? 'Das dauert gerade etwas länger …'
+                    : 'Deine Karten werden gemischt …',
+                key: ValueKey(_slow),
+                style: Theme.of(context)
+                    .textTheme
+                    .bodyMedium
+                    ?.copyWith(color: colors.onTableMuted),
+              ),
             ),
           ],
         ),
@@ -1100,42 +1133,128 @@ class HandLoading extends StatelessWidget {
   }
 }
 
-class _FaceDownCards extends StatelessWidget {
-  const _FaceDownCards();
+/// Three card backs, fanned. [shuffling] keeps them moving: the front
+/// card swings out and tucks in at the back, so the next one comes to the
+/// front, over and over. Without it, or when the system asks for no
+/// animations, they lie still.
+class _FaceDownCards extends StatefulWidget {
+  const _FaceDownCards({this.shuffling = false});
+
+  final bool shuffling;
+
+  @override
+  State<_FaceDownCards> createState() => _FaceDownCardsState();
+}
+
+class _FaceDownCardsState extends State<_FaceDownCards>
+    with SingleTickerProviderStateMixin {
+  // One step: a card moves from the front to the back, then a short rest.
+  static const _step = Duration(milliseconds: 1100);
+  // The part of a step the cards move in.
+  static const _moving = 0.6;
+  // Back, middle and front: their tilt.
+  static const _slotAngles = [-0.22, 0.2, 0.0];
+
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: _step * _slotAngles.length,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_FaceDownCards old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  void _sync() {
+    final move = widget.shuffling && !MiMotion.reduced(context);
+    if (move && !_controller.isAnimating) {
+      _controller.repeat();
+    } else if (!move && _controller.isAnimating) {
+      _controller
+        ..stop()
+        ..value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.mi;
-    Widget back(double angle, Color color) => Transform.rotate(
-          angle: angle,
-          child: Container(
-            width: 92,
-            height: 132,
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(MiRadius.tile),
-              border: Border.all(color: colors.cardStock, width: 4),
-              boxShadow: [
-                BoxShadow(
-                  color: colors.shadow,
-                  blurRadius: 16,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
+    final cardColors = [colors.topics[1], colors.topics[3], colors.topics[0]];
+    Widget back(Color color) => Container(
+          width: 92,
+          height: 132,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(MiRadius.tile),
+            border: Border.all(color: colors.cardStock, width: 4),
+            boxShadow: [
+              BoxShadow(
+                color: colors.shadow,
+                blurRadius: 16,
+                offset: const Offset(0, 8),
+              ),
+            ],
           ),
         );
     return ExcludeSemantics(
       child: SizedBox(
         width: 180,
         height: 150,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            back(-0.22, colors.topics[1]),
-            back(0.2, colors.topics[3]),
-            back(0, colors.topics[0]),
-          ],
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) {
+            final slots = _slotAngles.length;
+            final t = _controller.value * slots;
+            final step = t.floor() % slots;
+            final p = Curves.easeInOutCubic
+                .transform(((t - t.floor()) / _moving).clamp(0.0, 1.0));
+            // Each card's place in the stack (higher paints on top) and
+            // how it is drawn.
+            final cards = <(double, Widget)>[];
+            for (var i = 0; i < slots; i++) {
+              final from = (i + step) % slots;
+              final to = (from + 1) % slots;
+              final front = from == slots - 1;
+              final arc = front ? sin(pi * p) : 0.0;
+              final angle = _slotAngles[from] +
+                  (_slotAngles[to] - _slotAngles[from]) * p +
+                  arc * 0.3;
+              // The front card is lifted above the deck on its way out and
+              // tucked under it on its way back.
+              final depth = front ? (p < 0.5 ? slots + 1.0 : -1.0) : from + p;
+              cards.add(
+                (
+                  depth,
+                  Transform.translate(
+                    offset: Offset(arc * 80, arc * -14),
+                    child: Transform.rotate(
+                      angle: angle,
+                      child: back(cardColors[i]),
+                    ),
+                  ),
+                ),
+              );
+            }
+            cards.sort((a, b) => a.$1.compareTo(b.$1));
+            return Stack(
+              alignment: Alignment.center,
+              clipBehavior: Clip.none,
+              children: [for (final (_, card) in cards) card],
+            );
+          },
         ),
       ),
     );
