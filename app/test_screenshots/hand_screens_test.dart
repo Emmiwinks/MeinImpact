@@ -50,6 +50,8 @@ void main() {
       lebenslagen: {'eltern', 'oepnv', 'mieter'},
     ),
     List<ActionLogEntry> doneActions = const [],
+    // Non-empty once the user threw a card away, which ends the throw hint.
+    Set<String> dismissedIds = const {},
     ImpactNewsFeed news = const ImpactNewsFeed(),
     Future<void> Function(WidgetTester tester)? act,
     // False to catch a motion midway: [act] then pumps itself.
@@ -76,11 +78,13 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           theme: miTheme(Brightness.light),
+          darkTheme: miTheme(Brightness.dark),
           home: MainTabScreen(
             opportunityRepository: _Pool(pool ?? _opportunities(), news),
             profile: profile,
             doneActions: doneActions,
             doneIds: ActionLog(doneActions).doneIds,
+            dismissedIds: dismissedIds,
             onActionDone: (_, __) {},
           ),
         ),
@@ -375,6 +379,8 @@ void main() {
     (t) => shoot(
       t,
       'phone-all-dark',
+      // The throw hint stands in for the "Alle ansehen" link.
+      dismissedIds: const {'thrown-earlier'},
       act: (t) => t.tap(find.text('Alle 7 ansehen')),
     ),
   );
@@ -384,6 +390,7 @@ void main() {
       t,
       'phone-all-light',
       brightness: Brightness.light,
+      dismissedIds: const {'thrown-earlier'},
       act: (t) => t.tap(find.text('Alle 7 ansehen')),
     ),
   );
