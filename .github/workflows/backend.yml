@@ -14,6 +14,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its older run; runs on main (which
+# deploy) are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     name: Test backend
@@ -75,6 +81,8 @@ jobs:
     name: Build backend image
     runs-on: ubuntu-latest
     needs: test
+    # Feature PRs into dev run the tests alone.
+    if: github.event_name == 'push' || github.base_ref == 'main'
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
