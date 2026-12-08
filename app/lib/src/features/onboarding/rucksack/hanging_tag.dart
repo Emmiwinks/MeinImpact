@@ -6,8 +6,8 @@ import '../../../app/theme/mi_theme.dart';
 
 /// A Lebenslage as a hanging tag on an area card: a notched left end with an
 /// eyelet and a loose cord, lying a little askew with a soft shadow. Once
-/// packed it stays behind as a faint outline, and tapping that takes it out
-/// again.
+/// packed it stays behind as a faint outline with a small cross, and tapping
+/// that takes it out again.
 class HangingTag extends StatelessWidget {
   const HangingTag({
     required this.label,
@@ -37,7 +37,11 @@ class HangingTag extends StatelessWidget {
       button: true,
       toggled: packed,
       label: label,
-      hint: isPrivate ? 'Kommt ins Privatfach' : null,
+      hint: packed
+          ? 'Tippen nimmt es wieder raus'
+          : isPrivate
+              ? 'Kommt ins Privatfach'
+              : null,
       excludeSemantics: true,
       child: Transform.rotate(
         angle: packed ? 0 : tilt * math.pi / 180,
@@ -55,7 +59,7 @@ class HangingTag extends StatelessWidget {
                       ? Duration.zero
                       : MiMotion.quick,
                   constraints: const BoxConstraints(minHeight: 42),
-                  padding: const EdgeInsets.fromLTRB(26, 10, 14, 10),
+                  padding: EdgeInsets.fromLTRB(26, 10, packed ? 10 : 14, 10),
                   decoration: ShapeDecoration(
                     color: packed ? ink.withValues(alpha: 0.06) : color,
                     shape: TagBorder(
@@ -86,6 +90,19 @@ class HangingTag extends StatelessWidget {
                             child: Padding(
                               padding: const EdgeInsets.only(left: 6),
                               child: PocketGlyph(color: face, size: 14),
+                            ),
+                          ),
+                        // Packed: the cross says a tap takes it out again.
+                        if (packed)
+                          WidgetSpan(
+                            alignment: PlaceholderAlignment.middle,
+                            child: Padding(
+                              padding: const EdgeInsets.only(left: 6),
+                              child: Icon(
+                                Icons.close_rounded,
+                                size: 16,
+                                color: ink.withValues(alpha: 0.6),
+                              ),
                             ),
                           ),
                       ],
