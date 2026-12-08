@@ -428,6 +428,25 @@ void main() {
       expect(tab.played, ['1']);
     });
 
+    testWidgets('the X on the back turns the card to its front', (
+      tester,
+    ) async {
+      final tab = _Tab(pool: _pool(2));
+      await tester.pumpWidget(tab);
+      await tester.pumpAndSettle();
+
+      await tester.tap(findText('Frage 1?'));
+      await tester.pumpAndSettle();
+      expect(findText('Antwort 1'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Karte umdrehen'));
+      await tester.pumpAndSettle();
+      expect(findText('Antwort 1'), findsNothing);
+      expect(findText('Frage 1?'), findsOneWidget);
+      expect(_fanAt('Karte 1 von 2'), findsOneWidget);
+      expect(tab.dismissed, isEmpty);
+    });
+
     testWidgets('a card turned over shows both sides of the argument', (
       tester,
     ) async {
