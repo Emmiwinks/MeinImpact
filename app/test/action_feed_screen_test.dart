@@ -6,6 +6,7 @@ import 'package:meinimpact/src/features/feed/domain/home_location.dart';
 import 'package:meinimpact/src/features/feed/domain/opportunity.dart';
 import 'package:meinimpact/src/features/feed/domain/opportunity_repository.dart';
 import 'package:meinimpact/src/features/tracking/domain/impact_news.dart';
+import 'package:meinimpact/src/features/feed/domain/letter_stance.dart';
 
 import 'support/text_finder.dart';
 
@@ -120,7 +121,11 @@ class _PoolRepository implements OpportunityRepository {
   Future<PlzLookup?> locate(String plz) async => null;
 
   @override
-  Stream<String> streamLetter(String opportunityId, {String? notes}) =>
+  Stream<String> streamLetter(
+    String opportunityId, {
+    String? notes,
+    LetterStance stance = LetterStance.open,
+  }) =>
       const Stream.empty();
 
   @override
@@ -142,7 +147,11 @@ class _EmptyRepository implements OpportunityRepository {
   Future<PlzLookup?> locate(String plz) async => null;
 
   @override
-  Stream<String> streamLetter(String opportunityId, {String? notes}) =>
+  Stream<String> streamLetter(
+    String opportunityId, {
+    String? notes,
+    LetterStance stance = LetterStance.open,
+  }) =>
       const Stream.empty();
 
   @override
@@ -169,7 +178,11 @@ class _FailingRepository implements OpportunityRepository {
   Future<PlzLookup?> locate(String plz) async => null;
 
   @override
-  Stream<String> streamLetter(String opportunityId, {String? notes}) =>
+  Stream<String> streamLetter(
+    String opportunityId, {
+    String? notes,
+    LetterStance stance = LetterStance.open,
+  }) =>
       const Stream.empty();
 
   @override

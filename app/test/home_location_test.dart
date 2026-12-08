@@ -10,6 +10,7 @@ import 'package:meinimpact/src/features/feed/domain/user_profile.dart';
 import 'package:meinimpact/src/features/tracking/data/action_log_store.dart';
 import 'package:meinimpact/src/features/tracking/domain/action_log.dart';
 import 'package:meinimpact/src/features/tracking/domain/impact_news.dart';
+import 'package:meinimpact/src/features/feed/domain/letter_stance.dart';
 
 const _dresden = HomeLocation(kreis: '14612', lat: 51.05, lon: 13.73);
 
@@ -198,7 +199,11 @@ class _Repository implements OpportunityRepository {
   Future<ImpactNewsFeed> impactNews() async => const ImpactNewsFeed();
 
   @override
-  Stream<String> streamLetter(String opportunityId, {String? notes}) =>
+  Stream<String> streamLetter(
+    String opportunityId, {
+    String? notes,
+    LetterStance stance = LetterStance.open,
+  }) =>
       const Stream.empty();
 
   @override

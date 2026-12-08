@@ -9,6 +9,7 @@ import 'package:meinimpact/src/features/tracking/data/starred_actions_store.dart
 import 'package:meinimpact/src/features/tracking/domain/action_log.dart';
 import 'package:meinimpact/src/features/tracking/domain/impact_news.dart';
 import 'package:meinimpact/src/features/tracking/wirkung_tab.dart';
+import 'package:meinimpact/src/features/feed/domain/letter_stance.dart';
 
 import 'support/text_finder.dart';
 
@@ -263,7 +264,11 @@ class _NewsRepository implements OpportunityRepository {
   Future<PlzLookup?> locate(String plz) async => null;
 
   @override
-  Stream<String> streamLetter(String opportunityId, {String? notes}) =>
+  Stream<String> streamLetter(
+    String opportunityId, {
+    String? notes,
+    LetterStance stance = LetterStance.open,
+  }) =>
       const Stream.empty();
 
   @override

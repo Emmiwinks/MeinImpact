@@ -45,9 +45,12 @@ class MistralTextGenerator:
                 {
                     "role": "system",
                     "content": (
-                        "You draft neutral civic participation text. Do not "
-                        "invent facts, do not manipulate, and keep the user's "
-                        "agency explicit."
+                        # Not "neutral": a letter speaks for the user, and
+                        # the prompt decides when it stays balanced (#23).
+                        "You draft civic participation text on behalf of the "
+                        "user and represent their own position faithfully. "
+                        "Do not invent facts, do not manipulate, and keep "
+                        "the user's agency explicit."
                     ),
                 },
                 {"role": "user", "content": prompt},

@@ -1,9 +1,13 @@
 """Draft service tests."""
 
 import uuid
+from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime
 
+import pytest
+
 from meinimpact.domain.entities import Opportunity
+from meinimpact.domain.letters import LetterStance
 from meinimpact.infrastructure.ai.dummy_generator import DummyTextGenerator
 from meinimpact.services.draft_service import DraftService, build_prompt
 
@@ -52,6 +56,124 @@ def test_prompt_without_notes_asks_for_a_neutral_letter() -> None:
         prompt = build_prompt(DECISION, notes)
         assert "<<<" not in prompt
         assert "Bleib neutral" in prompt
+
+
+STRONG_NOTES = "Diese Planung ist ein Skandal. Stoppen Sie das sofort!"
+MILD_NOTES = "Ich fände den Radweg eigentlich ganz gut."
+SITUATION_NOTES = "Ich fahre dort täglich mit dem Rad zur Arbeit."
+
+POSITIONED = {
+    LetterStance.STRONGLY_AGAINST: ("entschieden gegen die Vorlage", "gegen"),
+    LetterStance.AGAINST: ("gegen die Vorlage", "gegen"),
+    LetterStance.FOR: ("für die Vorlage", "für"),
+    LetterStance.STRONGLY_FOR: ("entschieden für die Vorlage", "für"),
+}
+STRONG = {LetterStance.STRONGLY_AGAINST, LetterStance.STRONGLY_FOR}
+
+
+def test_open_stance_is_the_default() -> None:
+    assert build_prompt(DECISION, None) == build_prompt(
+        DECISION, None, LetterStance.OPEN
+    )
+    assert build_prompt(DECISION, MILD_NOTES) == build_prompt(
+        DECISION, MILD_NOTES, LetterStance.OPEN
+    )
+
+
+def test_open_stance_without_notes_keeps_the_balanced_letter() -> None:
+    prompt = build_prompt(DECISION, "", LetterStance.OPEN)
+
+    assert "Bleib neutral" in prompt
+    assert "kurze Rückmeldung, wie das Gremium abstimmen will" in prompt
+    assert "Die Person ist" not in prompt
+    assert "bittet ausdrücklich darum" not in prompt
+
+
+@pytest.mark.parametrize("stance", list(POSITIONED))
+def test_a_chip_without_notes_takes_a_clear_side(stance: LetterStance) -> None:
+    position, vote = POSITIONED[stance]
+
+    prompt = build_prompt(DECISION, None, stance)
+
+    assert f"Die Person ist {position}." in prompt
+    assert f"bittet ausdrücklich darum, {vote} die Vorlage zu stimmen" in prompt
+    assert "Bleib neutral" not in prompt
+    assert "kurze Rückmeldung" not in prompt
+    assert "<<<" not in prompt
+
+
+@pytest.mark.parametrize("stance", list(POSITIONED))
+def test_strong_chips_ask_for_emphasis_and_plain_ones_for_firmness(
+    stance: LetterStance,
+) -> None:
+    prompt = build_prompt(DECISION, None, stance)
+
+    assert ("Schreib mit Nachdruck" in prompt) == (stance in STRONG)
+    assert ("Schreib bestimmt und eindeutig" in prompt) == (stance not in STRONG)
+    assert "relativier" in prompt.lower()
+
+
+@pytest.mark.parametrize("notes", [STRONG_NOTES, MILD_NOTES])
+def test_notes_carry_position_and_intensity_through(notes: str) -> None:
+    prompt = build_prompt(DECISION, notes, LetterStance.OPEN)
+
+    assert f"<<<\n{notes}\n>>>" in prompt
+    assert "Übernimm ihre Position und ihre Tonlage" in prompt
+    assert "ist der Brief genauso deutlich und zugespitzt" in prompt
+    assert "bleibt er zurückhaltend" in prompt
+    assert "Schwäche nichts ab" in prompt
+    assert "Bleib neutral" not in prompt
+
+
+def test_notes_without_a_direction_and_an_open_chip_take_no_side() -> None:
+    prompt = build_prompt(DECISION, SITUATION_NOTES, LetterStance.OPEN)
+
+    assert "ihre Position ergibt sich allein aus ihren Worten" in prompt
+    assert "ergreif selbst keine Partei" in prompt
+    assert "Gewählte Haltung" not in prompt
+    assert "Ist die Person für oder gegen die Vorlage" in prompt
+
+
+@pytest.mark.parametrize("stance", list(POSITIONED))
+@pytest.mark.parametrize("notes", [STRONG_NOTES, MILD_NOTES, SITUATION_NOTES])
+def test_own_words_win_over_the_chip(notes: str, stance: LetterStance) -> None:
+    position, vote = POSITIONED[stance]
+
+    prompt = build_prompt(DECISION, notes, stance)
+
+    assert f"<<<\n{notes}\n>>>" in prompt
+    assert f"Gewählte Haltung: {position}." in prompt
+    assert "Ihre eigenen Worte haben Vorrang" in prompt
+    assert "gilt für alles, was ihre Worte offenlassen" in prompt
+    assert f"{vote} die Vorlage zu stimmen (folgen die" in prompt
+    assert ("Schreib mit Nachdruck" in prompt) == (stance in STRONG)
+
+
+@pytest.mark.parametrize("stance", list(LetterStance))
+@pytest.mark.parametrize("notes", [None, STRONG_NOTES, MILD_NOTES])
+def test_every_prompt_keeps_the_civility_floor(
+    notes: str | None, stance: LetterStance
+) -> None:
+    prompt = build_prompt(DECISION, notes, stance)
+
+    assert "keine Beleidigungen" in prompt
+    assert "Drohungen" in prompt
+    assert "unbelegten Vorwürfe" in prompt
+    assert "harte, sachliche Kritik" in prompt
+
+
+async def test_draft_service_passes_the_stance_into_the_prompt() -> None:
+    prompts: list[str] = []
+
+    class Recording(DummyTextGenerator):
+        async def stream_text(self, prompt: str) -> AsyncIterator[str]:
+            prompts.append(prompt)
+            yield "ok"
+
+    service = DraftService(Recording())
+    _ = [c async for c in service.stream_letter(DECISION, None, LetterStance.FOR)]
+
+    assert "Die Person ist für die Vorlage." in prompts[0]
 
 
 async def test_draft_service_streams_tokens() -> None:
