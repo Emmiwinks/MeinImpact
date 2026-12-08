@@ -9,9 +9,17 @@ rung's hit rate can be reviewed. Writes JSON and a Markdown report for
 hand review. Nothing is written to the DB.
 
 Costs per action: 1 Tavily credit per rung (max 3) and 1 + up to 3
-Mistral calls.
+Mistral calls. `--max-searches` is a hard cap on Tavily searches (default
+20): once reached, later rungs find nothing and the report says so.
+
+`--tracked` samples only the actions users track (what Mein Impact
+actually searches) and climbs the ladder like production, stopping at the
+first rung with a find. The report then lists what the app would show,
+with each item's publication date and age.
 
   docker compose exec api python scripts/dryrun_impact_news.py [--open N]
+  docker compose exec api python scripts/dryrun_impact_news.py \
+      --tracked --max-searches 20
 """
 
 import argparse
@@ -32,10 +40,12 @@ from meinimpact.infrastructure.ai.mistral_json import MistralJsonCompleter
 from meinimpact.infrastructure.database import Database
 from meinimpact.infrastructure.impact.news_ladder import (
     LEVELS,
+    CappedSearch,
     ImpactSubject,
     LadderResult,
     NewsLadder,
     TavilySearch,
+    parse_published,
     search_since,
 )
 from meinimpact.infrastructure.models import OpportunityRecord
@@ -45,6 +55,35 @@ _CONCURRENCY = 3
 _SUMMARY_CHARS = 800
 # Council decisions from the dry-run file: their start is unknown
 _UNKNOWN_START_DAYS = 180
+
+
+def _subject(r: OpportunityRecord) -> ImpactSubject:
+    return ImpactSubject(
+        kind=r.kind,
+        title=r.registry_title,
+        summary=(r.registry_summary or r.summary or "")[:_SUMMARY_CHARS],
+        organizer=r.organizer,
+        locality=r.locality,
+        source_url=r.source_url,
+        since=search_since(r.opens_on, r.first_seen_at.date()),
+    )
+
+
+async def _tracked_sample() -> list[tuple[str, ImpactSubject]]:
+    """Every tracked, relevant action, the one searched longest ago first
+    (the production order), so a cap cuts the same ones it would."""
+    database = Database(get_settings().database_url)
+    async for session in database.session():
+        result = await session.execute(
+            select(OpportunityRecord)
+            .where(
+                OpportunityRecord.tracked_since.is_not(None),
+                OpportunityRecord.is_relevant.is_(True),
+            )
+            .order_by(OpportunityRecord.news_checked_at.asc().nulls_first())
+        )
+        records = list(result.scalars().all())
+    return [("tracked", _subject(r)) for r in records]
 
 
 async def _db_sample(open_count: int) -> list[tuple[str, ImpactSubject]]:
@@ -65,21 +104,7 @@ async def _db_sample(open_count: int) -> list[tuple[str, ImpactSubject]]:
     picked = [("over", r) for r in over] + [
         ("open", r) for r in still_open[:open_count]
     ]
-    return [
-        (
-            state,
-            ImpactSubject(
-                kind=r.kind,
-                title=r.registry_title,
-                summary=(r.registry_summary or r.summary or "")[:_SUMMARY_CHARS],
-                organizer=r.organizer,
-                locality=r.locality,
-                source_url=r.source_url,
-                since=search_since(r.opens_on, r.first_seen_at.date()),
-            ),
-        )
-        for state, r in picked
-    ]
+    return [(state, _subject(r)) for state, r in picked]
 
 
 def _decision_sample() -> list[tuple[str, ImpactSubject]]:
@@ -146,6 +171,19 @@ def _report(rows: list[dict[str, object]], started: datetime) -> str:
         if "error" in row:
             lines += [f"**Error:** {row['error']}", ""]
             continue
+        shown = row["result"]["items"]  # type: ignore[index]
+        lines.append(f"**Shown in the app ({len(shown)})**")
+        lines.append("")
+        for h in shown:
+            published = parse_published(h["hit"]["published_date"])
+            age = f"{(started.date() - published).days} days" if published else "?"
+            lines.append(
+                f"- {published or 'undated'} ({age}) · {h['kind']} · "
+                f"[{h['hit']['title'] or h['hit']['url']}]({h['hit']['url']})"
+            )
+        if not shown:
+            lines.append("- nothing found")
+        lines.append("")
         for rung in row["result"]["rungs"]:  # type: ignore[index]
             lines += [f"**{rung['level']}**: `{rung['query']}`", ""]
             if not rung["hits"]:
@@ -165,13 +203,27 @@ def _report(rows: list[dict[str, object]], started: datetime) -> str:
 async def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--open", type=int, default=6, help="open actions to add")
+    parser.add_argument(
+        "--tracked",
+        action="store_true",
+        help="only tracked actions, climbing the ladder like production",
+    )
+    parser.add_argument(
+        "--max-searches",
+        type=int,
+        default=20,
+        help="hard cap on Tavily searches (credits) for the whole run",
+    )
     args = parser.parse_args()
 
     settings = get_settings()
     if not settings.mistral_api_key:
         raise SystemExit("MEINIMPACT_MISTRAL_API_KEY is not set")
     started = datetime.now(UTC)
-    sample = await _db_sample(args.open) + _decision_sample()
+    if args.tracked:
+        sample = await _tracked_sample()
+    else:
+        sample = await _db_sample(args.open) + _decision_sample()
     print(f"{len(sample)} actions", flush=True)
 
     completer = MistralJsonCompleter(
@@ -180,7 +232,8 @@ async def main() -> None:
         model=settings.mistral_extraction_model,
     )
     search = TavilySearch(settings.tavily_api_key or "")
-    ladder = NewsLadder(completer, search)
+    capped = CappedSearch(search, args.max_searches)
+    ladder = NewsLadder(completer, capped)
     gate = asyncio.Semaphore(_CONCURRENCY)
     rows: list[dict[str, object]] = []
 
@@ -188,8 +241,13 @@ async def main() -> None:
         async with gate:
             row: dict[str, object] = {"state": state, "subject": asdict(subject)}
             try:
-                result: LadderResult = await ladder.run(subject, exhaustive=True)
-                row["result"] = asdict(result)
+                result: LadderResult = await ladder.run(
+                    subject, exhaustive=not args.tracked
+                )
+                row["result"] = {
+                    **asdict(result),
+                    "items": [asdict(i) for i in result.items],
+                }
             except Exception as error:
                 row["error"] = repr(error)
             rows.append(row)
@@ -201,7 +259,11 @@ async def main() -> None:
         await completer.aclose()
         await search.aclose()
 
-    order = {"over": 0, "decision": 1, "open": 2}
+    print(
+        f"Tavily searches: {capped.used} of max {capped.limit}, "
+        f"credits charged: {search.credits}"
+    )
+    order = {"over": 0, "decision": 1, "open": 2, "tracked": 3}
     rows.sort(key=lambda r: (order[str(r["state"])], str(r["subject"]["title"])))  # type: ignore[index]
     _OUTPUT_DIR.mkdir(exist_ok=True)
     stem = _OUTPUT_DIR / f"impact_news_{started:%Y%m%d_%H%M%S}"

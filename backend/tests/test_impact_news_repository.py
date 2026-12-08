@@ -13,12 +13,12 @@ from meinimpact.infrastructure.impact.news_ladder import (
     LadderResult,
     Rung,
     SearchHit,
+    parse_published,
 )
 from meinimpact.infrastructure.impact.postgres_news_repository import (
     ImpactNews,
     ImpactNewsItem,
     PostgresImpactNewsRepository,
-    parse_published,
 )
 from meinimpact.infrastructure.models import OpportunityRecord
 from meinimpact.infrastructure.opportunities.postgres_opportunity_repository import (
@@ -113,15 +113,24 @@ async def test_a_run_without_finds_still_counts_as_checked(
     )
 
 
-def _item(title: str, level: str) -> ImpactNewsItem:
+TODAY = FIRST.date()
+
+
+def _item(
+    title: str,
+    level: str,
+    *,
+    published_on: date | None = TODAY,
+    found_at: datetime = FIRST,
+) -> ImpactNewsItem:
     return ImpactNewsItem(
         level=level,
         kind="news",
         url=f"https://news.example/{title}",
         title=title,
         snippet="",
-        published_on=None,
-        found_at=FIRST,
+        published_on=published_on,
+        found_at=found_at,
     )
 
 
@@ -131,7 +140,7 @@ def test_specific_news_hides_background() -> None:
         items=(_item("thema", BACKGROUND), _item("sache", EXACT), _item("ort", ISSUE)),
     )
 
-    assert [i.title for i in news.shown] == ["sache", "ort"]
+    assert [i.title for i in news.shown(TODAY)] == ["sache", "ort"]
 
 
 def test_background_alone_shows_one_item() -> None:
@@ -140,7 +149,68 @@ def test_background_alone_shows_one_item() -> None:
         items=(_item("neu", BACKGROUND), _item("alt", BACKGROUND)),
     )
 
-    assert [i.title for i in news.shown] == ["neu"]
+    assert [i.title for i in news.shown(TODAY)] == ["neu"]
+
+
+def _days_ago(days: int) -> date:
+    return TODAY - timedelta(days=days)
+
+
+def test_stale_items_age_out_per_rung() -> None:
+    news = ImpactNews(
+        checked_at=FIRST,
+        items=(
+            _item("sache neu", EXACT, published_on=_days_ago(180)),
+            _item("sache alt", EXACT, published_on=_days_ago(181)),
+            _item("ort neu", ISSUE, published_on=_days_ago(90)),
+            _item("ort alt", ISSUE, published_on=_days_ago(91)),
+        ),
+    )
+
+    assert [i.title for i in news.shown(TODAY)] == ["sache neu", "ort neu"]
+
+
+def test_stale_specific_items_leave_room_for_fresh_background() -> None:
+    news = ImpactNews(
+        checked_at=FIRST,
+        items=(
+            _item("thema", BACKGROUND, published_on=_days_ago(30)),
+            _item("sache", EXACT, published_on=_days_ago(200)),
+        ),
+    )
+
+    assert [i.title for i in news.shown(TODAY)] == ["thema"]
+
+
+def test_nothing_rather_than_stale_background() -> None:
+    news = ImpactNews(
+        checked_at=FIRST,
+        items=(
+            # The tester's example: a background item from July
+            _item("krankschreibung", BACKGROUND, published_on=date(2026, 7, 14)),
+            _item("ohne datum", BACKGROUND, published_on=None),
+        ),
+    )
+
+    assert news.shown(TODAY) == ()
+
+
+def test_undated_specific_items_count_from_the_day_they_were_found() -> None:
+    news = ImpactNews(
+        checked_at=FIRST,
+        items=(
+            _item("neu", EXACT, published_on=None, found_at=FIRST),
+            _item(
+                "alt",
+                ISSUE,
+                published_on=None,
+                found_at=FIRST - timedelta(days=91),
+            ),
+        ),
+    )
+
+    assert [i.title for i in news.shown(TODAY)] == ["neu"]
+    assert news.shown(TODAY + timedelta(days=181)) == ()
 
 
 def test_published_dates_in_both_tavily_formats() -> None:

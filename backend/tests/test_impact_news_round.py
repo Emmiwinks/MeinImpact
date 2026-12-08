@@ -70,7 +70,7 @@ def _search() -> MeteredSearch:
         title="mdr",
         url="https://www.mdr.de/x",
         content="Die Pavillons",
-        published_date="Fri, 04 Sep 2026 15:04:45 GMT",
+        published_date="Mon, 07 Jan 2030 15:04:45 GMT",
     )
     return MeteredSearch({QUERIES[EXACT]: [hit]})
 

@@ -12,7 +12,6 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
-from email.utils import parsedate_to_datetime
 
 from sqlalchemy import ColumnElement, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -22,6 +21,8 @@ from meinimpact.infrastructure.impact.news_ladder import (
     BACKGROUND,
     ImpactSubject,
     LadderResult,
+    is_fresh,
+    parse_published,
     search_since,
 )
 from meinimpact.infrastructure.models import (
@@ -54,11 +55,16 @@ class ImpactNews:
     # Newest first
     items: tuple[ImpactNewsItem, ...]
 
-    @property
-    def shown(self) -> tuple[ImpactNewsItem, ...]:
-        """Every specific item, else at most one background item."""
-        specific = tuple(i for i in self.items if i.level != BACKGROUND)
-        return specific or tuple(i for i in self.items if i.level == BACKGROUND)[:1]
+    def shown(self, today: date) -> tuple[ImpactNewsItem, ...]:
+        """Every fresh specific item, else at most one fresh background
+        item, newest first; nothing rather than stale items."""
+        fresh = tuple(
+            i
+            for i in self.items
+            if is_fresh(i.level, i.published_on, i.found_at.date(), today)
+        )
+        specific = tuple(i for i in fresh if i.level != BACKGROUND)
+        return specific or tuple(i for i in fresh if i.level == BACKGROUND)[:1]
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,18 +248,3 @@ class PostgresImpactNewsRepository:
                 )
             )
         return defaultdict(tuple, {k: tuple(v) for k, v in grouped.items()})
-
-
-def parse_published(value: str | None) -> date | None:
-    """Tavily dates come as RFC 2822 ("Fri, 04 Sep 2026 15:04:45 GMT"),
-    sometimes ISO; anything else is unknown."""
-    if not value:
-        return None
-    try:
-        return parsedate_to_datetime(value).date()
-    except TypeError, ValueError:
-        pass
-    try:
-        return date.fromisoformat(value[:10])
-    except ValueError:
-        return None

@@ -16,12 +16,21 @@ padding with general news.
 
 Social media is excluded for now, as are action platforms and search
 engine entity pages: they crowded out the press in the first dry run.
+
+Freshness (#30): each rung has a maximum age (`MAX_AGE_DAYS`). It narrows
+Tavily's `start_date`, and since Tavily treats that as a hint, hits are
+also filtered by their published date here, newest first. The same rule
+applies again when stored items are served (`is_fresh`), so an item that
+was current when found ages out later. Undated hits count as found on the
+day of the search: they may stay on the specific rungs while that day is
+within the window, but never as background, which must be current.
 """
 
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
+from email.utils import parsedate_to_datetime
 from typing import Any, Protocol
 from urllib.parse import urlparse
 
@@ -68,6 +77,52 @@ _SNIPPET_CHARS = 600
 _LEAD_DAYS = 30
 # Without an opening date, the action may have run long before we saw it
 _UNKNOWN_START_DAYS = 180
+
+# The oldest item each rung may search for and show, in days before today.
+MAX_AGE_DAYS = {
+    # The outcome of the action itself (vote, answer, decision) stays news
+    # for a typical petition or council cycle; last year's items do not.
+    EXACT: 180,
+    # The same matter phrased more widely: older items are mostly about
+    # an earlier round of it.
+    ISSUE: 90,
+    # Context only: worth showing while it is current, else it reads as
+    # the stale news testers reported.
+    BACKGROUND: 30,
+}
+
+
+def rung_since(level: str, action_since: date, today: date) -> date:
+    """The earliest publication day a rung searches for: never before the
+    action could have started, never older than the rung's max age."""
+    return max(action_since, today - timedelta(days=MAX_AGE_DAYS[level]))
+
+
+def is_fresh(
+    level: str, published_on: date | None, found_on: date, today: date
+) -> bool:
+    """Whether an item may be shown today. A dated item counts by its
+    publication day; an undated one by the day it was found, and never on
+    the background rung."""
+    cutoff = today - timedelta(days=MAX_AGE_DAYS[level])
+    if published_on is not None:
+        return published_on >= cutoff
+    return level != BACKGROUND and found_on >= cutoff
+
+
+def parse_published(value: str | None) -> date | None:
+    """Tavily dates come as RFC 2822 ("Fri, 04 Sep 2026 15:04:45 GMT"),
+    sometimes ISO; anything else is unknown."""
+    if not value:
+        return None
+    try:
+        return parsedate_to_datetime(value).date()
+    except TypeError, ValueError:
+        pass
+    try:
+        return date.fromisoformat(value[:10])
+    except ValueError:
+        return None
 
 
 def search_since(opens_on: date | None, first_seen: date) -> date:
@@ -209,10 +264,15 @@ class NewsLadder:
         self._search = search
 
     async def run(
-        self, subject: ImpactSubject, *, exhaustive: bool = False
+        self,
+        subject: ImpactSubject,
+        *,
+        exhaustive: bool = False,
+        today: date | None = None,
     ) -> LadderResult:
         """Climbs the ladder. `exhaustive` searches every rung even after a
         find, to measure each rung (dry runs)."""
+        today = today or datetime.now(UTC).date()
         queries = await self.plan_queries(subject)
         exclude = _excluded_domains(subject)
         rungs: list[Rung] = []
@@ -220,9 +280,11 @@ class NewsLadder:
             query = queries.get(level, "")
             if not query:
                 continue
-            hits = await self._search.search(
-                query, since=subject.since, exclude_domains=exclude
+            since = rung_since(level, subject.since, today)
+            found = await self._search.search(
+                query, since=since, exclude_domains=exclude
             )
+            hits = recent_first(level, found, since=since, today=today)
             judged = await self.judge(subject, level, hits) if hits else ()
             rungs.append(Rung(level=level, query=query, hits=judged))
             if not exhaustive and level != BACKGROUND and rungs[-1].relevant:
@@ -242,6 +304,43 @@ class NewsLadder:
             _judge_prompt(subject, level, hits)
         )
         return parse_judgments(answer, hits)
+
+
+def recent_first(
+    level: str, hits: Sequence[SearchHit], *, since: date, today: date
+) -> list[SearchHit]:
+    """The hits published on or after `since` and fresh by `is_fresh`,
+    newest first, undated ones last. Tavily's own date filter is a hint."""
+    kept = []
+    for hit in hits:
+        published = parse_published(hit.published_date)
+        if published is not None and published < since:
+            continue
+        if is_fresh(level, published, today, today):
+            kept.append((published, hit))
+    kept.sort(key=lambda pair: pair[0] or date.min, reverse=True)
+    return [hit for _, hit in kept]
+
+
+class CappedSearch:
+    """Wraps a search and stops calling it after `limit` searches; later
+    ones find nothing. For dry runs with a hard cost cap."""
+
+    def __init__(self, search: WebSearch, limit: int) -> None:
+        self._search = search
+        self.limit = limit
+        self.used = 0
+
+    async def search(
+        self, query: str, *, since: date, exclude_domains: Sequence[str]
+    ) -> list[SearchHit]:
+        if self.used >= self.limit:
+            logger.warning("Search cap of %d reached, skipping %r", self.limit, query)
+            return []
+        self.used += 1
+        return await self._search.search(
+            query, since=since, exclude_domains=exclude_domains
+        )
 
 
 def parse_judgments(
