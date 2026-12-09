@@ -5,11 +5,13 @@ import 'package:flutter_email_sender/flutter_email_sender.dart';
 import '../../../app/theme/mi_theme.dart';
 import '../../../core/usage/usage.dart';
 import '../domain/letter_recipients.dart';
+import '../domain/letter_stance.dart';
 import '../domain/opportunity.dart';
 import '../domain/opportunity_repository.dart';
 import 'hand/topic_art.dart';
 import 'widgets/ai_mark.dart';
 import 'widgets/done_bar.dart';
+import 'widgets/letter_stance_picker.dart';
 
 /// The letter to the members of a body about to vote on a council decision:
 /// the user's notes for the AI, the drafted letter (editable), then their
@@ -61,6 +63,8 @@ class _LetterScreenState extends State<LetterScreen> {
   final _notes = TextEditingController();
   final _letter = TextEditingController();
   var _state = _DraftState.idle;
+  // Always starts open: the app never picks a side for the user.
+  var _stance = LetterStance.open;
   LetterRecipients? _recipients;
   var _recipientsLoading = true;
   // Selected office addresses; all known ones start selected.
@@ -107,6 +111,7 @@ class _LetterScreenState extends State<LetterScreen> {
       await for (final chunk in widget.repository.streamLetter(
         widget.opportunity.id,
         notes: _notes.text,
+        stance: _stance,
       )) {
         if (!mounted) return;
         _letter.text += chunk;
@@ -264,11 +269,18 @@ class _LetterScreenState extends State<LetterScreen> {
               ),
             ),
             _Divider(color: colors.keyline),
+            LetterStancePicker(
+              value: _stance,
+              enabled: !streaming,
+              onChanged: (stance) => setState(() => _stance = stance),
+            ),
+            const SizedBox(height: MiSpace.lg),
             Text('Was ist dir wichtig?', style: textTheme.titleMedium),
             const SizedBox(height: MiSpace.xs),
             Text(
-              'Optional. Deine Haltung, wie es dich betrifft, was du dir '
-              'wünschst. Die KI baut das in den Brief ein.',
+              'Optional. Wie es dich betrifft, was du dir wünschst. Die KI '
+              'baut das in den Brief ein. Was du schreibst, zählt mehr als '
+              'die gewählte Haltung.',
               style: muted,
             ),
             const SizedBox(height: MiSpace.md),

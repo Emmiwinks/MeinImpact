@@ -30,6 +30,7 @@ import 'package:meinimpact/src/features/tracking/domain/impact_news.dart';
 import 'package:meinimpact/src/features/tracking/domain/progress.dart';
 import 'package:meinimpact/src/features/tracking/progress_widgets.dart';
 import 'package:meinimpact/src/features/tracking/streak_flame.dart';
+import 'package:meinimpact/src/features/feed/domain/letter_stance.dart';
 
 const _out = '../.impeccable/review';
 final _boundary = GlobalKey();
@@ -1461,7 +1462,11 @@ class _Pool implements OpportunityRepository {
   Future<PlzLookup?> locate(String plz) async => null;
 
   @override
-  Stream<String> streamLetter(String opportunityId, {String? notes}) =>
+  Stream<String> streamLetter(
+    String opportunityId, {
+    String? notes,
+    LetterStance stance = LetterStance.open,
+  }) =>
       Stream.fromIterable([
         'Sehr geehrte Damen und Herren,\n\n',
         'am Ärztehaus in Gruna parken viele, die nicht weit laufen können, '

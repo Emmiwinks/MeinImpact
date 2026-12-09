@@ -13,6 +13,7 @@ import 'package:meinimpact/src/features/onboarding/stadthaushalt/stadthaushalt_s
 import 'package:meinimpact/src/features/tracking/data/action_log_store.dart';
 import 'package:meinimpact/src/features/tracking/domain/action_log.dart';
 import 'package:meinimpact/src/features/tracking/domain/impact_news.dart';
+import 'package:meinimpact/src/features/feed/domain/letter_stance.dart';
 
 void main() {
   void phone(WidgetTester tester) {
@@ -252,7 +253,11 @@ class _Repository implements OpportunityRepository {
   Future<ImpactNewsFeed> impactNews() async => const ImpactNewsFeed();
 
   @override
-  Stream<String> streamLetter(String opportunityId, {String? notes}) =>
+  Stream<String> streamLetter(
+    String opportunityId, {
+    String? notes,
+    LetterStance stance = LetterStance.open,
+  }) =>
       const Stream.empty();
 
   @override
