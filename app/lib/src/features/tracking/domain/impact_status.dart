@@ -1,11 +1,8 @@
 /// Where a tracked action stands, as the server serves it with the news
-/// feed: running or ended, a petition's signatures, a council decision's
-/// meetings.
+/// feed: running or ended, a petition's signatures, a council's vote.
 class ImpactStatus {
   const ImpactStatus({
     required this.ended,
-    this.closesOn,
-    this.endedOn,
     this.supportCount,
     this.supportGoal,
     this.council,
@@ -17,88 +14,61 @@ class ImpactStatus {
     final council = json['council'];
     return ImpactStatus(
       ended: json['ended'] as bool? ?? false,
-      closesOn: _date(json['closes_on']),
-      endedOn: _date(json['ended_on']),
       supportCount: json['support_count'] as int?,
       supportGoal: json['support_goal'] as int?,
       council: council is Map<String, Object?>
-          ? CouncilStatus.fromJson(council)
+          ? CouncilVote.fromJson(council)
           : null,
     );
   }
 
   final bool ended;
-  // The deadline, or for a council decision its next or deciding meeting.
-  final DateTime? closesOn;
-  // The day it ended, when known.
-  final DateTime? endedOn;
   final int? supportCount;
   final int? supportGoal;
-  // Council decisions only, once the server read them.
-  final CouncilStatus? council;
+  // Council decisions only.
+  final CouncilVote? council;
+
+  bool get quorumReached {
+    final count = supportCount;
+    final goal = supportGoal;
+    return count != null && goal != null && goal > 0 && count >= goal;
+  }
 }
 
-/// The meetings on a council decision. Once decided, only the deciding
-/// vote; before that, every meeting so far and the planned ones.
-class CouncilStatus {
-  const CouncilStatus({this.steps = const [], this.decisionUrl});
+/// The deciding body's vote on a council decision.
+class CouncilVote {
+  const CouncilVote({required this.met, this.result, this.decisionUrl});
 
-  factory CouncilStatus.fromJson(Map<String, Object?> json) {
-    return CouncilStatus(
-      steps: [
-        for (final step in json['steps'] as List<Object?>? ?? const [])
-          if (step is Map<String, Object?>) CouncilStep.fromJson(step),
-      ],
+  factory CouncilVote.fromJson(Map<String, Object?> json) {
+    return CouncilVote(
+      met: json['met'] as bool? ?? false,
+      result: json['result'] as String?,
       decisionUrl: json['decision_url'] as String?,
     );
   }
 
-  // Oldest first.
-  final List<CouncilStep> steps;
+  // Its latest meeting on the paper took place.
+  final bool met;
+  // That meeting's result as the council's system says it.
+  final String? result;
   // The signed decision (PDF).
   final String? decisionUrl;
-}
 
-class CouncilStep {
-  const CouncilStep({
-    required this.meetingOn,
-    required this.body,
-    required this.deciding,
-    this.result,
-  });
-
-  factory CouncilStep.fromJson(Map<String, Object?> json) {
-    return CouncilStep(
-      meetingOn: _date(json['meeting_on'])!,
-      body: json['body'] as String? ?? '',
-      deciding: json['deciding'] as bool? ?? false,
-      result: json['result'] as String?,
-    );
-  }
-
-  final DateTime meetingOn;
-  final String body;
-  // The body decides; otherwise it only advises.
-  final bool deciding;
-  // As the council's system says it ("Zustimmung", "Vertagung" ...).
-  final String? result;
-
-  bool get postponed => result?.toLowerCase().startsWith('vertagung') ?? false;
-
-  /// The result in plain words; unknown ones as the council says them.
-  String? get resultLabel {
-    final raw = result;
-    if (raw == null || raw.isEmpty) return null;
-    final lower = raw.toLowerCase();
-    if (lower == 'zustimmung') return 'Angenommen';
-    if (lower.startsWith('zustimmung mit')) return 'Angenommen mit Änderungen';
-    if (lower == 'ablehnung') return 'Abgelehnt';
-    if (postponed) return 'Vertagt';
-    if (lower == 'ersetzung') return 'Durch neuen Antrag ersetzt';
-    if (lower.startsWith('1. lesung')) return 'Erste Lesung';
-    return raw;
+  /// The one chip Mein Impact shows for the vote.
+  String get label {
+    if (!met) return 'Abstimmung steht an';
+    return resultLabel(result) ?? 'Ergebnis folgt';
   }
 }
 
-DateTime? _date(Object? value) =>
-    value is String ? DateTime.tryParse(value) : null;
+/// A council result in plain words; unknown ones as the council says them.
+String? resultLabel(String? result) {
+  if (result == null || result.isEmpty) return null;
+  final lower = result.toLowerCase();
+  if (lower == 'zustimmung') return 'Angenommen';
+  if (lower.startsWith('zustimmung mit')) return 'Angenommen mit Änderungen';
+  if (lower == 'ablehnung') return 'Abgelehnt';
+  if (lower.startsWith('vertagung')) return 'Vertagt';
+  if (lower == 'ersetzung') return 'Durch neuen Antrag ersetzt';
+  return result;
+}

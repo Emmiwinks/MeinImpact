@@ -60,21 +60,26 @@ are not built. What the user asked for (next work item):
   (statements and background labelled), "Noch keine Berichte gefunden"
   with the last search date, or "Wir suchen bald" when not searched yet.
   A failed feed still lists the actions. Pull down to reload.
-- **Built (#31): status of every tracked action, in the same feed.**
-  `GET /v1/opportunities/news` now has an entry for every tracked action
+- **Built (#31): one status per tracked action, in the same feed.**
+  `GET /v1/opportunities/news` has an entry for every tracked action
   (`tracked_since`), also unsearched ones (`checked_at` null, no items),
-  each with `ended`, `closes_on`, `ended_on`, `support_count`/`support_goal`
-  and for council decisions `council` (steps and the signed decision's
-  PDF). Rule in `infrastructure/impact/status.py`: a decision ends when its
-  deciding body reached a final OParl result (not Vertagung, not a
-  reading); then only that step is served, before it every step so far
-  and planned. Other actions end at their deadline, when the registry
-  marks them closed, or when they leave the registry listing. OParl
-  outcomes: `council/oparl_outcomes.py`, stored in
+  each with `ended`, `support_count`/`support_goal` and for council
+  decisions `council` (`met`, `result`, `decision_url`): the deciding
+  body's latest vote. Rule in `infrastructure/impact/status.py`: a
+  decision ends with a final OParl result (not Vertagung, not a reading);
+  other actions end at their deadline, when the registry marks them
+  closed, or when they leave the registry listing. OParl outcomes:
+  `council/oparl_outcomes.py`, all steps stored in
   `opportunity_council_steps` (migration 0028), read by
   `services/impact_status.py` in the news scheduler loop, each tracked
-  decision at most every 20 h until 14 days after its decision. The app
-  resends the tracked mark once for an action missing from the feed.
+  decision at most every 20 h until 14 days after its decision.
+  App: petitions and other actions show one line ("Läuft" / "Beendet",
+  petitions with "· 1.234 Unterschriften", "· Quorum erreicht" at the
+  goal); votes one neutral chip ("Abstimmung steht an", "Ergebnis folgt",
+  "Angenommen", "Angenommen mit Änderungen", "Abgelehnt", "Vertagt",
+  "Durch neuen Antrag ersetzt"), tappable to the signed decision when
+  there is one. The app resends the tracked mark once for an action
+  missing from the feed.
 - Deploy: migrations 0019 and 0020 run with the release command;
   `MEINIMPACT_TAVILY_API_KEY` must be set as a Fly secret (without it the
   round logs a warning and searches nothing).

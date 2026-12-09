@@ -162,7 +162,6 @@ class PostgresImpactStatusRepository:
                     active=r.active,
                     status=r.status,
                     closes_on=r.closes_on,
-                    last_seen_on=r.last_seen_at.date(),
                     support_count=r.support_count,
                     support_goal=r.support_goal,
                 ),

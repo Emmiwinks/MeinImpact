@@ -1041,18 +1041,6 @@ List<(String, List<(ActionLogEntry, ImpactNewsEntry)>)> _statusStates() {
         sourceUrl: 'https://ratsinfo.dresden.de/vo0050.asp?__kvonr=$id',
         affectedTags: const ['Umwelt/Natur'],
       );
-  CouncilStep step(
-    int days,
-    String? result, {
-    bool deciding = true,
-    String body = 'Stadtrat',
-  }) =>
-      CouncilStep(
-        meetingOn: _in(days),
-        body: body,
-        deciding: deciding,
-        result: result,
-      );
   ImpactNewsEntry status(ImpactStatus status) =>
       ImpactNewsEntry(checkedAt: _in(-1), status: status);
 
@@ -1063,9 +1051,8 @@ List<(String, List<(ActionLogEntry, ImpactNewsEntry)>)> _statusStates() {
         (
           petition('skatehalle', 'Soll die Neustadt eine Skatehalle bekommen?'),
           status(
-            ImpactStatus(
+            const ImpactStatus(
               ended: false,
-              closesOn: _in(53),
               supportCount: 1234,
               supportGoal: 2500,
             ),
@@ -1074,7 +1061,7 @@ List<(String, List<(ActionLogEntry, ImpactNewsEntry)>)> _statusStates() {
       ],
     ),
     (
-      'petition-ended',
+      'petition-ended-quorum',
       [
         (
           petition(
@@ -1082,11 +1069,9 @@ List<(String, List<(ActionLogEntry, ImpactNewsEntry)>)> _statusStates() {
             'Soll der Schulweg an der Bautzner sicherer werden?',
           ),
           status(
-            ImpactStatus(
+            const ImpactStatus(
               ended: true,
-              closesOn: _in(-9),
-              endedOn: _in(-9),
-              supportCount: 4812,
+              supportCount: 5120,
               supportGoal: 5000,
             ),
           ),
@@ -1099,11 +1084,7 @@ List<(String, List<(ActionLogEntry, ImpactNewsEntry)>)> _statusStates() {
         (
           vote('31000', 'Soll Dresden die Parkgebühren erhöhen?'),
           status(
-            ImpactStatus(
-              ended: false,
-              closesOn: _in(8),
-              council: CouncilStatus(steps: [step(8, null)]),
-            ),
+            const ImpactStatus(ended: false, council: CouncilVote(met: false)),
           ),
         ),
       ],
@@ -1114,11 +1095,7 @@ List<(String, List<(ActionLogEntry, ImpactNewsEntry)>)> _statusStates() {
         (
           vote('31001', 'Soll das Zschonergrundbad weiter Geld bekommen?'),
           status(
-            ImpactStatus(
-              ended: false,
-              closesOn: _in(-5),
-              council: CouncilStatus(steps: [step(-5, null)]),
-            ),
+            const ImpactStatus(ended: false, council: CouncilVote(met: true)),
           ),
         ),
       ],
@@ -1129,12 +1106,11 @@ List<(String, List<(ActionLogEntry, ImpactNewsEntry)>)> _statusStates() {
         (
           vote('30602', 'Sollen elf städtische Kitas schließen?'),
           status(
-            ImpactStatus(
+            const ImpactStatus(
               ended: true,
-              closesOn: _in(-13),
-              endedOn: _in(-13),
-              council: CouncilStatus(
-                steps: [step(-13, 'Zustimmung mit Änderung')],
+              council: CouncilVote(
+                met: true,
+                result: 'Zustimmung mit Änderung',
                 decisionUrl: 'https://oparl.dresden.de/bodies/0001/'
                     'downloadfiles/a/00924566.pdf',
               ),
@@ -1149,23 +1125,9 @@ List<(String, List<(ActionLogEntry, ImpactNewsEntry)>)> _statusStates() {
         (
           vote('30796', 'Keine Windräder in der Dresdner Heide?'),
           status(
-            ImpactStatus(
+            const ImpactStatus(
               ended: false,
-              closesOn: _in(8),
-              council: CouncilStatus(
-                steps: [
-                  step(-76, 'Vertagung'),
-                  step(-41, 'Vertagung'),
-                  step(
-                    -30,
-                    'Zustimmung',
-                    deciding: false,
-                    body: 'Stadtbezirksbeirat Loschwitz',
-                  ),
-                  step(-13, 'Vertagung'),
-                  step(8, null),
-                ],
-              ),
+              council: CouncilVote(met: true, result: 'Vertagung'),
             ),
           ),
         ),

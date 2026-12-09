@@ -228,8 +228,6 @@ async def get_impact_news(
                     for i in (news.shown(today) if news is not None else ())
                 ],
                 ended=status_.ended if status_ else False,
-                closes_on=status_.closes_on if status_ else None,
-                ended_on=status_.ended_on if status_ else None,
                 support_count=status_.support_count if status_ else None,
                 support_goal=status_.support_goal if status_ else None,
                 council=_council(status_.council) if status_ else None,
@@ -244,16 +242,7 @@ def _council(
     if council is None:
         return None
     return schemas.CouncilStatusResponse(
-        steps=[
-            schemas.CouncilStepResponse(
-                meeting_on=s.meeting_on,
-                body=s.body,
-                deciding=s.deciding,
-                result=s.result,
-            )
-            for s in council.steps
-        ],
-        decision_url=council.decision_url,
+        met=council.met, result=council.result, decision_url=council.decision_url
     )
 
 

@@ -53,7 +53,6 @@ def _facts(**changes: object) -> StatusFacts:
         "active": True,
         "status": "open",
         "closes_on": date(2027, 1, 31),
-        "last_seen_on": date(2026, 12, 8),
         "support_count": 1234,
         "support_goal": 2500,
     }
@@ -77,88 +76,83 @@ def _step(
 
 
 def test_open_petition_runs_with_its_count() -> None:
-    status = status_of(_facts(), today=TODAY)
-
-    assert status == ImpactStatus(
-        ended=False,
-        closes_on=date(2027, 1, 31),
-        ended_on=None,
-        support_count=1234,
-        support_goal=2500,
-        council=None,
+    assert status_of(_facts(), today=TODAY) == ImpactStatus(
+        ended=False, support_count=1234, support_goal=2500, council=None
     )
 
 
 def test_petition_ends_at_its_deadline() -> None:
     status = status_of(_facts(closes_on=date(2026, 11, 30)), today=TODAY)
 
-    assert (status.ended, status.ended_on) == (True, date(2026, 11, 30))
-    assert status.support_count == 1234
+    assert (status.ended, status.support_count) == (True, 1234)
 
 
-def test_petition_gone_from_its_registry_ended_when_last_seen() -> None:
-    status = status_of(_facts(active=False, closes_on=None), today=TODAY)
-
-    assert (status.ended, status.ended_on) == (True, date(2026, 12, 8))
-
-
-def test_petition_marked_closed_ended_on_an_unknown_day() -> None:
-    status = status_of(_facts(status="closed"), today=TODAY)
-
-    assert (status.ended, status.ended_on) == (True, None)
+def test_petition_gone_from_its_registry_or_closed_has_ended() -> None:
+    assert status_of(_facts(active=False), today=TODAY).ended
+    assert status_of(_facts(status="closed"), today=TODAY).ended
 
 
-def test_decided_vote_shows_only_the_deciding_step() -> None:
-    advisory = _step(date(2026, 11, 5), "Zustimmung", deciding=False, body="Ausschuss")
-    decided = _step(date(2026, 11, 26), "Zustimmung mit Änderung")
-
-    status = status_of(
-        _facts(kind="decision", active=False, closes_on=date(2026, 11, 26)),
-        steps=(advisory, decided),
+def _vote(*steps: CouncilStep, closes_on: date | None = None) -> ImpactStatus:
+    return status_of(
+        _facts(kind="decision", active=False, closes_on=closes_on),
+        steps=steps,
         decision_url="https://oparl.example/beschluss.pdf",
         today=TODAY,
     )
 
+
+def test_decided_vote_ends_with_its_result() -> None:
+    status = _vote(
+        _step(date(2026, 11, 5), "Ablehnung", deciding=False, body="Ausschuss"),
+        _step(date(2026, 11, 26), "Zustimmung mit Änderung"),
+    )
+
     assert status == ImpactStatus(
         ended=True,
-        closes_on=date(2026, 11, 26),
-        ended_on=date(2026, 11, 26),
         support_count=None,
         support_goal=None,
         council=CouncilStatus(
-            steps=(decided,), decision_url="https://oparl.example/beschluss.pdf"
+            met=True,
+            result="Zustimmung mit Änderung",
+            decision_url="https://oparl.example/beschluss.pdf",
         ),
     )
 
 
-def test_postponed_vote_runs_on_to_its_next_meeting() -> None:
-    steps = (
+def test_postponed_vote_runs_on_with_its_last_result() -> None:
+    status = _vote(
+        _step(date(2026, 11, 26), "Vertagung"), _step(date(2026, 12, 17), None)
+    )
+
+    assert not status.ended
+    assert status.council is not None
+    assert (status.council.met, status.council.result) == (True, "Vertagung")
+
+
+def test_held_vote_without_result_has_met() -> None:
+    status = _vote(_step(date(2026, 12, 4), None))
+
+    assert status.council is not None
+    assert (status.council.met, status.council.result) == (True, None)
+
+
+def test_upcoming_vote_has_not_met() -> None:
+    # Advisory meetings before it do not count
+    status = _vote(
         _step(date(2026, 11, 5), "Zustimmung", deciding=False, body="Ausschuss"),
-        _step(date(2026, 11, 26), "Vertagung"),
         _step(date(2026, 12, 17), None),
     )
 
-    # Off the registry listing between meetings, still running
-    status = status_of(
-        _facts(kind="decision", active=False, closes_on=date(2026, 11, 26)),
-        steps=steps,
-        today=TODAY,
-    )
-
-    assert (status.ended, status.closes_on) == (False, date(2026, 12, 17))
-    assert status.council == CouncilStatus(steps=steps, decision_url=None)
+    assert status.council is not None
+    assert (status.ended, status.council.met) == (False, False)
 
 
-def test_vote_not_read_yet_keeps_its_meeting_day() -> None:
-    status = status_of(
-        _facts(kind="decision", closes_on=date(2026, 12, 17)), today=TODAY
-    )
+def test_vote_not_read_yet_goes_by_its_meeting_day() -> None:
+    upcoming = _vote(closes_on=date(2026, 12, 17)).council
+    held = _vote(closes_on=date(2026, 12, 1)).council
 
-    assert (status.ended, status.closes_on, status.council) == (
-        False,
-        date(2026, 12, 17),
-        None,
-    )
+    assert upcoming is not None and held is not None
+    assert (upcoming.met, held.met) == (False, True)
 
 
 # ── Stored steps and the OParl round ─────────────────────────────────────────
@@ -214,18 +208,11 @@ async def test_round_reads_tracked_decisions_and_the_feed_serves_them(
     feed = await repository.feed(TODAY)
     assert set(feed) == {r.id for n, r in records.items() if n != "untracked"}
     wind = feed[records["wind"].id]
-    assert (wind.ended, wind.closes_on) == (False, date(2026, 12, 17))
     assert wind.council is not None
-    assert [s.result for s in wind.council.steps] == [
-        "Vertagung",
-        "Vertagung",
-        "Vertagung",
-        None,
-    ]
+    assert (wind.ended, wind.council.result) == (False, "Vertagung")
     luftbad = feed[records["luftbad"].id]
-    assert (luftbad.ended, luftbad.ended_on) == (True, date(2026, 11, 26))
     assert luftbad.council is not None
-    assert [s.result for s in luftbad.council.steps] == ["Ersetzung"]
+    assert (luftbad.ended, luftbad.council.result) == (True, "Ersetzung")
     assert luftbad.council.decision_url is not None
     assert feed[records["petition"].id].council is None
 
@@ -361,8 +348,6 @@ def test_news_feed_carries_every_tracked_action_with_its_status(
                 "checked_at": "2026-12-09T09:00:00Z",
                 "items": [],
                 "ended": False,
-                "closes_on": "2027-01-31",
-                "ended_on": None,
                 "support_count": 1234,
                 "support_goal": 2500,
                 "council": None,
@@ -372,19 +357,11 @@ def test_news_feed_carries_every_tracked_action_with_its_status(
                 "checked_at": None,
                 "items": [],
                 "ended": True,
-                "closes_on": "2026-11-26",
-                "ended_on": "2026-11-26",
                 "support_count": None,
                 "support_goal": None,
                 "council": {
-                    "steps": [
-                        {
-                            "meeting_on": "2026-11-26",
-                            "body": "Stadtrat",
-                            "deciding": True,
-                            "result": "Ablehnung",
-                        }
-                    ],
+                    "met": True,
+                    "result": "Ablehnung",
                     "decision_url": "https://oparl.example/beschluss.pdf",
                 },
             },

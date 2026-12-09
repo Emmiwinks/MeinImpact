@@ -387,19 +387,13 @@ class ImpactNewsItemResponse(BaseModel):
     published_on: date | None
 
 
-class CouncilStepResponse(BaseModel):
-    meeting_on: date
-    body: str
-    # The body decides ("beschließend"), else it only advises
-    deciding: bool
-    # As OParl says it ("Zustimmung", "Vertagung" ...); None until there is one
-    result: str | None
-
-
 class CouncilStatusResponse(BaseModel):
-    # Oldest first: only the deciding vote once decided, else every meeting
-    # so far and the ones planned
-    steps: list[CouncilStepResponse]
+    """The deciding body's vote."""
+
+    # Its latest meeting on the paper took place
+    met: bool
+    # That meeting's result as OParl says it ("Zustimmung", "Vertagung" ...)
+    result: str | None
     # The signed decision (PDF), once filed
     decision_url: str | None
 
@@ -412,10 +406,6 @@ class ImpactNewsEntryResponse(BaseModel):
     items: list[ImpactNewsItemResponse]
     # Where the action stands (#31)
     ended: bool = False
-    # The deadline, or for a council decision its next or deciding meeting
-    closes_on: date | None = None
-    # The day it ended, when known
-    ended_on: date | None = None
     support_count: int | None = None
     support_goal: int | None = None
     # Council decisions only

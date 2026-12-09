@@ -225,8 +225,6 @@ class NoStatusRepository:
 
 _NO_STATUS = {
     "ended": False,
-    "closes_on": None,
-    "ended_on": None,
     "support_count": None,
     "support_goal": None,
     "council": None,

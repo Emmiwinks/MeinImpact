@@ -59,19 +59,11 @@ void main() {
             'checked_at': null,
             'items': <Object?>[],
             'ended': true,
-            'closes_on': '2026-11-26',
-            'ended_on': '2026-11-26',
             'support_count': null,
             'support_goal': null,
             'council': {
-              'steps': [
-                {
-                  'meeting_on': '2026-11-26',
-                  'body': 'Stadtrat',
-                  'deciding': true,
-                  'result': 'Ersetzung',
-                },
-              ],
+              'met': true,
+              'result': 'Ersetzung',
               'decision_url': 'https://oparl.example/b.pdf',
             },
           },
@@ -82,27 +74,41 @@ void main() {
       expect(entry.checkedAt, isNull);
       final status = entry.status!;
       expect(status.ended, isTrue);
-      expect(status.endedOn, DateTime(2026, 11, 26));
-      final step = status.council!.steps.single;
-      expect(step.resultLabel, 'Durch neuen Antrag ersetzt');
+      expect(status.council!.label, 'Durch neuen Antrag ersetzt');
       expect(status.council!.decisionUrl, 'https://oparl.example/b.pdf');
     });
 
-    test('result words in plain German', () {
-      String? label(String? result) => CouncilStep(
-            meetingOn: DateTime(2026),
-            body: 'Stadtrat',
-            deciding: true,
-            result: result,
-          ).resultLabel;
+    test('one chip per vote, in plain German', () {
+      String label(bool met, [String? result]) =>
+          CouncilVote(met: met, result: result).label;
 
-      expect(label('Zustimmung'), 'Angenommen');
-      expect(label('Zustimmung mit Ergänzung'), 'Angenommen mit Änderungen');
-      expect(label('Ablehnung'), 'Abgelehnt');
-      expect(label('Vertagung durch Einreicher'), 'Vertagt');
-      expect(label('1. Lesung abgeschlossen'), 'Erste Lesung');
-      expect(label('gewählt'), 'gewählt');
-      expect(label(null), isNull);
+      expect(label(false), 'Abstimmung steht an');
+      expect(label(true), 'Ergebnis folgt');
+      expect(label(true, 'Zustimmung'), 'Angenommen');
+      expect(
+        label(true, 'Zustimmung mit Ergänzung'),
+        'Angenommen mit Änderungen',
+      );
+      expect(label(true, 'Ablehnung'), 'Abgelehnt');
+      expect(label(true, 'Vertagung durch Einreicher'), 'Vertagt');
+      expect(label(true, 'gewählt'), 'gewählt');
+    });
+
+    test('quorum is reached at the goal', () {
+      expect(
+        const ImpactStatus(ended: true, supportCount: 5000, supportGoal: 5000)
+            .quorumReached,
+        isTrue,
+      );
+      expect(
+        const ImpactStatus(ended: true, supportCount: 4999, supportGoal: 5000)
+            .quorumReached,
+        isFalse,
+      );
+      expect(
+        const ImpactStatus(ended: true, supportCount: 4999).quorumReached,
+        isFalse,
+      );
     });
   });
 
@@ -253,15 +259,14 @@ void main() {
       expect(find.textContaining('nicht geladen werden'), findsOneWidget);
     });
 
-    testWidgets('a running petition shows its deadline and count',
+    testWidgets('a running petition shows one line with its count',
         (tester) async {
       await _pump(
         tester,
         ImpactNewsFeed({
           'p': _status(
-            ImpactStatus(
+            const ImpactStatus(
               ended: false,
-              closesOn: DateTime(2027, 1, 31),
               supportCount: 1234,
               supportGoal: 2500,
             ),
@@ -270,30 +275,31 @@ void main() {
         [_entry('p')],
       );
 
-      expect(findText('Läuft noch bis 31.01.2027'), findsOneWidget);
-      expect(findText('1.234 von 2.500 Unterschriften'), findsOneWidget);
+      expect(findText('Läuft · 1.234 Unterschriften'), findsOneWidget);
       // Not searched for news yet
       expect(find.textContaining('Wir suchen bald'), findsOneWidget);
     });
 
-    testWidgets('an ended petition says so with its count', (tester) async {
+    testWidgets('an ended petition at its goal says the quorum was reached',
+        (tester) async {
       await _pump(
         tester,
         ImpactNewsFeed({
           'p': _status(
-            ImpactStatus(
+            const ImpactStatus(
               ended: true,
-              closesOn: DateTime(2026, 11, 30),
-              endedOn: DateTime(2026, 11, 30),
-              supportCount: 4812,
+              supportCount: 5120,
+              supportGoal: 5000,
             ),
           ),
         }),
         [_entry('p')],
       );
 
-      expect(findText('Beendet am 30.11.2026'), findsOneWidget);
-      expect(findText('4.812 Unterschriften'), findsOneWidget);
+      expect(
+        findText('Beendet · 5.120 Unterschriften · Quorum erreicht'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('without a status the saved deadline tells running from ended',
@@ -304,68 +310,57 @@ void main() {
         [
           _entry('old', closesOn: DateTime(2026, 12, 1)),
           _entry('open', closesOn: DateTime(2026, 12, 20)),
+          _entry('unknown'),
+          _vote('v', closesOn: DateTime(2026, 12, 17)),
         ],
       );
 
-      expect(findText('Beendet am 01.12.2026'), findsOneWidget);
-      expect(findText('Läuft noch bis 20.12.2026'), findsOneWidget);
+      expect(findText('Beendet'), findsOneWidget);
+      expect(findText('Läuft'), findsOneWidget);
+      expect(findText('Abstimmung steht an'), findsOneWidget);
     });
 
-    testWidgets('an upcoming vote shows its meeting', (tester) async {
+    testWidgets('a vote shows one chip', (tester) async {
       await _pump(
         tester,
         ImpactNewsFeed({
-          'v': _status(
-            ImpactStatus(
+          'upcoming': _status(
+            const ImpactStatus(
               ended: false,
-              closesOn: DateTime(2026, 12, 17),
-              council: CouncilStatus(
-                steps: [_step(DateTime(2026, 12, 17), null)],
-              ),
+              council: CouncilVote(met: false),
+            ),
+          ),
+          'held': _status(
+            const ImpactStatus(ended: false, council: CouncilVote(met: true)),
+          ),
+          'postponed': _status(
+            const ImpactStatus(
+              ended: false,
+              council: CouncilVote(met: true, result: 'Vertagung'),
             ),
           ),
         }),
-        [_vote('v')],
+        [_vote('upcoming'), _vote('held'), _vote('postponed')],
       );
 
-      expect(findText('Abstimmung am 17.12.2026 im Stadtrat'), findsOneWidget);
+      expect(findText('Abstimmung steht an'), findsOneWidget);
+      expect(findText('Ergebnis folgt'), findsOneWidget);
+      expect(findText('Vertagt'), findsOneWidget);
+      expect(find.byIcon(Icons.open_in_new), findsNothing);
     });
 
-    testWidgets('a held vote without result says it follows', (tester) async {
-      await _pump(
-        tester,
-        ImpactNewsFeed({
-          'v': _status(
-            ImpactStatus(
-              ended: false,
-              closesOn: DateTime(2026, 12, 4),
-              council: CouncilStatus(
-                steps: [_step(DateTime(2026, 12, 4), null)],
-              ),
-            ),
-          ),
-        }),
-        [_vote('v')],
-      );
-
-      expect(findText('Stadtrat, 04.12.2026 · Ergebnis folgt'), findsOneWidget);
-    });
-
-    testWidgets('a decided vote shows its result and the decision',
+    testWidgets('a decided vote opens its decision from the chip',
         (tester) async {
       Uri? opened;
       await _pump(
         tester,
         ImpactNewsFeed({
           'v': _status(
-            ImpactStatus(
+            const ImpactStatus(
               ended: true,
-              closesOn: DateTime(2026, 11, 26),
-              endedOn: DateTime(2026, 11, 26),
-              council: CouncilStatus(
-                steps: [
-                  _step(DateTime(2026, 11, 26), 'Zustimmung mit Änderung'),
-                ],
+              council: CouncilVote(
+                met: true,
+                result: 'Zustimmung mit Änderung',
                 decisionUrl: 'https://oparl.example/beschluss.pdf',
               ),
             ),
@@ -375,51 +370,8 @@ void main() {
         openPage: (_, url) async => opened = url,
       );
 
-      expect(findText('Angenommen mit Änderungen'), findsOneWidget);
-      expect(findText('Stadtrat, 26.11.2026'), findsOneWidget);
-      await tester.tap(findText('Beschluss lesen'));
+      await tester.tap(findText('Angenommen mit Änderungen'));
       expect(opened, Uri.parse('https://oparl.example/beschluss.pdf'));
-    });
-
-    testWidgets('a postponed vote shows its new date and earlier steps',
-        (tester) async {
-      await _pump(
-        tester,
-        ImpactNewsFeed({
-          'v': _status(
-            ImpactStatus(
-              ended: false,
-              closesOn: DateTime(2026, 12, 17),
-              council: CouncilStatus(
-                steps: [
-                  _step(
-                    DateTime(2026, 9, 7),
-                    'Zustimmung',
-                    deciding: false,
-                    body: 'Stadtbezirksbeirat Neustadt',
-                  ),
-                  _step(DateTime(2026, 10, 29), 'Vertagung'),
-                  _step(
-                    DateTime(2026, 11, 5),
-                    'Ablehnung',
-                    deciding: false,
-                    body: 'Bauausschuss',
-                  ),
-                  _step(DateTime(2026, 11, 26), 'Vertagung durch Einreicher'),
-                  _step(DateTime(2026, 12, 17), null),
-                ],
-              ),
-            ),
-          ),
-        }),
-        [_vote('v')],
-      );
-
-      expect(findText('1 frühere Beratung'), findsOneWidget);
-      expect(findText('Vertagt'), findsNWidgets(2));
-      expect(findText('Abgelehnt'), findsOneWidget);
-      expect(findText('Neuer Termin: 17.12.2026'), findsOneWidget);
-      expect(findText('Angenommen'), findsNothing);
     });
 
     testWidgets('a lost mark is sent once more, only once', (tester) async {
@@ -474,15 +426,8 @@ Future<void> _pump(
 
 ImpactNewsEntry _status(ImpactStatus status) => ImpactNewsEntry(status: status);
 
-CouncilStep _step(
-  DateTime day,
-  String? result, {
-  bool deciding = true,
-  String body = 'Stadtrat',
-}) =>
-    CouncilStep(meetingOn: day, body: body, deciding: deciding, result: result);
-
-ActionLogEntry _vote(String id) => ActionLogEntry(
+ActionLogEntry _vote(String id, {DateTime? closesOn}) => ActionLogEntry(
+      closesOn: closesOn,
       opportunityId: id,
       doneAt: DateTime.utc(2026, 11, 9),
       via: ActionVia.letter,

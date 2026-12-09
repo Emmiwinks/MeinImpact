@@ -666,31 +666,58 @@ class _NewsTile extends StatelessWidget {
   }
 }
 
-/// What kind of report this is, as an outlined pill like the card back's
-/// fact chips: information, not a colour-coded verdict.
+/// What kind of report this is, or a council's vote, as an outlined pill
+/// like the card back's fact chips: information, not a colour-coded
+/// verdict. With [onTap] it opens a document.
 class _KindChip extends StatelessWidget {
-  const _KindChip(this.label);
+  const _KindChip(this.label, {this.onTap});
 
   final String label;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.mi;
-    return Container(
+    final style = Theme.of(context).textTheme.labelMedium;
+    final chip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(MiRadius.chip),
         border: Border.all(color: colors.onTableMuted),
       ),
-      child: Text(label, style: Theme.of(context).textTheme.labelMedium),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(child: Text(label, style: style)),
+          if (this.onTap != null) ...[
+            const SizedBox(width: MiSpace.xs),
+            Icon(Icons.open_in_new, size: 14, color: style?.color),
+          ],
+        ],
+      ),
+    );
+    final onTap = this.onTap;
+    if (onTap == null) return chip;
+    return Semantics(
+      button: true,
+      onTapHint: 'Beschluss öffnen',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(MiRadius.chip),
+        onTap: onTap,
+        // A 48dp tall target around the small pill.
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: chip,
+        ),
+      ),
     );
   }
 }
 
-/// Where the action stands, under its title: running or ended, a
-/// petition's signatures, the council's vote. Without a status from the
-/// server (feed failed, mark lost) the saved deadline still tells running
-/// from ended.
+/// Where the action stands, under its title, as one status: "Läuft" or
+/// "Beendet" with a petition's signatures, or for a council vote one chip.
+/// Without a status from the server (feed failed, mark lost) the saved
+/// deadline still tells running from ended.
 class _StatusBlock extends StatelessWidget {
   const _StatusBlock({
     required this.action,
@@ -704,159 +731,57 @@ class _StatusBlock extends StatelessWidget {
   final DateTime today;
   final Future<void> Function(String url) onOpen;
 
-  // Earlier meetings shown while a vote is open; older ones are counted.
-  static const _shownEarlier = 3;
-
   @override
   Widget build(BuildContext context) {
-    final rows = action.kind == OpportunityKind.decision
-        ? _vote(context)
-        : _deadline(context);
-    if (rows.isEmpty) return const SizedBox.shrink();
+    final row =
+        action.kind == OpportunityKind.decision ? _vote() : _state(context);
+    if (row == null) return const SizedBox.shrink();
+    // A tappable chip brings its own room around it for the finger.
+    final tappable = status?.council?.decisionUrl != null;
     return Padding(
       // In line with the title, right of the thumbnail.
-      padding: const EdgeInsets.only(
+      padding: EdgeInsets.only(
         left: 56 + MiSpace.base,
-        top: MiSpace.md,
+        top: tappable ? 0 : MiSpace.md,
         right: MiSpace.lg - MiSpace.sm,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final (i, row) in rows.indexed) ...[
-            if (i > 0) const SizedBox(height: MiSpace.sm),
-            row,
-          ],
-        ],
-      ),
+      child: Align(alignment: Alignment.centerLeft, child: row),
     );
   }
 
-  List<Widget> _deadline(BuildContext context) {
+  bool? get _passed {
+    final closesOn = action.closesOn;
+    if (closesOn == null) return null;
+    return DateTime(closesOn.year, closesOn.month, closesOn.day)
+        .isBefore(today);
+  }
+
+  Widget? _state(BuildContext context) {
     final status = this.status;
-    final closesOn = status?.closesOn ?? action.closesOn;
     // Nothing known: no guess.
-    if (status == null && closesOn == null) return const [];
-    final ended =
-        status?.ended ?? (closesOn != null && _day(closesOn).isBefore(today));
-    final endedOn = status != null ? status.endedOn : (ended ? closesOn : null);
-    final state = ended
-        ? (endedOn != null ? 'Beendet am ${_formatDate(endedOn)}' : 'Beendet')
-        : (closesOn != null
-            ? 'Läuft noch bis ${_formatDate(closesOn)}'
-            : 'Läuft noch');
+    final ended = status?.ended ?? _passed;
+    if (ended == null) return null;
     final count = status?.supportCount;
-    return [
-      _StateLine(text: state, running: !ended),
-      if (count != null)
-        _Signatures(count: count, goal: status?.supportGoal, running: !ended),
-    ];
-  }
-
-  List<Widget> _vote(BuildContext context) {
-    final council = status?.council;
-    final steps = council?.steps ?? const <CouncilStep>[];
-    if (steps.isEmpty) {
-      final meeting = status?.closesOn ?? action.closesOn;
-      if (meeting == null) return const [];
-      return [
-        _day(meeting).isBefore(today)
-            ? _StateLine(
-                text: 'Sitzung am ${_formatDate(meeting)} · Ergebnis folgt',
-                running: true,
-              )
-            : _StateLine(
-                text: 'Abstimmung am ${_formatDate(meeting)}',
-                running: true,
-              ),
-      ];
-    }
-
-    final decided = status?.ended ?? false;
-    final held = [
-      for (final s in steps)
-        if (s.result != null || _day(s.meetingOn).isBefore(today)) s,
-    ];
-    final planned = [
-      for (final s in steps)
-        if (!held.contains(s)) s,
-    ];
-    final earlier = decided ? 0 : held.length - _shownEarlier;
-    final shown = earlier > 0 ? held.sublist(earlier) : held;
-    final lastDeciding = held.where((s) => s.deciding).lastOrNull;
-    final postponed = !decided && (lastDeciding?.postponed ?? false);
-    final nextVote = planned.where((s) => s.deciding).firstOrNull;
-    final url = council?.decisionUrl;
-
-    return [
-      if (earlier > 0)
-        _MutedLine(
-          earlier == 1 ? '1 frühere Beratung' : '$earlier frühere Beratungen',
-        ),
-      for (final step in shown)
-        step.resultLabel != null
-            ? _ResultLine(
-                label: step.resultLabel!,
-                where: '${step.body}, ${_formatDate(step.meetingOn)}',
-              )
-            : _StateLine(
-                text: '${step.body}, ${_formatDate(step.meetingOn)} · '
-                    'Ergebnis folgt',
-                running: true,
-              ),
-      for (final step in planned)
-        _StateLine(
-          text: step == nextVote && postponed
-              ? 'Neuer Termin: ${_formatDate(step.meetingOn)}'
-              : '${step.deciding ? 'Abstimmung' : 'Beratung'} am '
-                  '${_formatDate(step.meetingOn)} im ${step.body}',
-          running: true,
-        ),
-      if (postponed && nextVote == null)
-        const _MutedLine('Neuer Termin steht noch nicht fest'),
-      if (url != null)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            style: TextButton.styleFrom(
-              padding: EdgeInsets.zero,
-              minimumSize: const Size(0, 40),
-              tapTargetSize: MaterialTapTargetSize.padded,
-            ),
-            onPressed: () => onOpen(url),
-            icon: const Icon(Icons.open_in_new, size: 16),
-            label: const Text('Beschluss lesen'),
-          ),
-        ),
-    ];
-  }
-}
-
-DateTime _day(DateTime date) => DateTime(date.year, date.month, date.day);
-
-/// Running or ended: a filled dot while it runs, an empty ring after.
-class _StateLine extends StatelessWidget {
-  const _StateLine({required this.text, required this.running});
-
-  final String text;
-  final bool running;
-
-  @override
-  Widget build(BuildContext context) {
+    final text = [
+      ended ? 'Beendet' : 'Läuft',
+      if (count != null) '${thousands(count)} Unterschriften',
+      if (status?.quorumReached ?? false) 'Quorum erreicht',
+    ].join(' · ');
     final colors = context.mi;
-    final dotColor = running ? colors.topics[1] : colors.onTableMuted;
+    final dot = ended ? colors.onTableMuted : colors.topics[1];
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
+          // On the first line when the text wraps.
           padding: const EdgeInsets.only(top: 6),
           child: Container(
             width: 9,
             height: 9,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: running ? dotColor : null,
-              border: Border.all(color: dotColor, width: 1.6),
+              color: ended ? null : dot,
+              border: Border.all(color: dot, width: 1.6),
             ),
           ),
         ),
@@ -867,96 +792,19 @@ class _StateLine extends StatelessWidget {
       ],
     );
   }
-}
 
-/// A meeting's result: what was decided as a neutral pill, then who and
-/// when.
-class _ResultLine extends StatelessWidget {
-  const _ResultLine({required this.label, required this.where});
-
-  final String label;
-  final String where;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.mi;
-    return Wrap(
-      spacing: MiSpace.sm,
-      runSpacing: MiSpace.xs,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        _KindChip(label),
-        Text(
-          where,
-          style: Theme.of(
-            context,
-          ).textTheme.labelMedium?.copyWith(color: colors.onTableMuted),
-        ),
-      ],
-    );
-  }
-}
-
-class _MutedLine extends StatelessWidget {
-  const _MutedLine(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: Theme.of(
-        context,
-      ).textTheme.labelMedium?.copyWith(color: context.mi.onTableMuted),
-    );
-  }
-}
-
-/// A petition's signatures, with a bar towards the goal when there is one.
-class _Signatures extends StatelessWidget {
-  const _Signatures({
-    required this.count,
-    required this.goal,
-    required this.running,
-  });
-
-  final int count;
-  final int? goal;
-  final bool running;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.mi;
-    final goal = this.goal;
-    final text = goal != null && goal > 0
-        ? '${thousands(count)} von ${thousands(goal)} Unterschriften'
-        : '${thousands(count)} Unterschriften';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (goal != null && goal > 0) ...[
-          ExcludeSemantics(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(MiRadius.chip),
-              child: LinearProgressIndicator(
-                value: (count / goal).clamp(0.0, 1.0),
-                minHeight: 6,
-                color: running ? colors.topics[1] : colors.onTableMuted,
-                backgroundColor: colors.keyline,
-              ),
-            ),
-          ),
-          const SizedBox(height: MiSpace.xs),
-        ],
-        Text(
-          text,
-          style: Theme.of(
-            context,
-          ).textTheme.bodyMedium?.copyWith(color: colors.onTableMuted),
-        ),
-      ],
-    );
+  Widget? _vote() {
+    final vote = status?.council;
+    final passed = _passed;
+    final label = vote?.label ??
+        switch (passed) {
+          null => null,
+          true => 'Ergebnis folgt',
+          false => 'Abstimmung steht an',
+        };
+    if (label == null) return null;
+    final url = vote?.decisionUrl;
+    return _KindChip(label, onTap: url != null ? () => onOpen(url) : null);
   }
 }
 
