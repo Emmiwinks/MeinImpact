@@ -187,7 +187,7 @@ void main() {
     );
 
     expect(
-      find.textContaining('Aufnahmen bekommen wir nicht', findRichText: true),
+      find.textContaining('Die Aufnahme bekommen wir nie', findRichText: true),
       findsOneWidget,
     );
   });
