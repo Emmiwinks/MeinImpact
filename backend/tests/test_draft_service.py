@@ -142,10 +142,15 @@ def test_own_words_win_over_the_chip(notes: str, stance: LetterStance) -> None:
     prompt = build_prompt(DECISION, notes, stance)
 
     assert f"<<<\n{notes}\n>>>" in prompt
-    assert f"Gewählte Haltung: {position}." in prompt
+    assert "Bestimme die Richtung des Briefs zuerst allein aus ihren" in prompt
+    assert f"die Haltung „{position}“ angetippt" in prompt
     assert "Ihre eigenen Worte haben Vorrang" in prompt
     assert "gilt für alles, was ihre Worte offenlassen" in prompt
-    assert f"{vote} die Vorlage zu stimmen (folgen die" in prompt
+    # The chip comes after the user's words, and the request names no
+    # direction of its own, so the chip cannot outvote the words.
+    assert prompt.index("<<<") < prompt.index("angetippt")
+    assert f"{vote} die Vorlage zu stimmen" not in prompt
+    assert "Ist die Person für oder gegen die Vorlage" in prompt
     assert ("Schreib mit Nachdruck" in prompt) == (stance in STRONG)
 
 
@@ -160,6 +165,27 @@ def test_every_prompt_keeps_the_civility_floor(
     assert "Drohungen" in prompt
     assert "unbelegten Vorwürfe" in prompt
     assert "harte, sachliche Kritik" in prompt
+    assert "nie gegen Menschen" in prompt
+    assert "Unterstellungen von Unfähigkeit oder böser" in prompt
+
+
+@pytest.mark.parametrize("stance", list(LetterStance))
+@pytest.mark.parametrize("notes", [None, STRONG_NOTES, SITUATION_NOTES])
+def test_every_prompt_forbids_invented_facts_and_placeholders(
+    notes: str | None, stance: LetterStance
+) -> None:
+    prompt = build_prompt(DECISION, notes, stance)
+
+    assert "Über die Person weißt du nur, was in ihrem Anliegen" in prompt
+    assert "neue Tatsachen nicht" in prompt
+    assert "kein Platzhalter wie „[Ihr Name]“" in prompt
+
+
+def test_a_mere_situation_is_not_a_stance() -> None:
+    prompt = build_prompt(DECISION, SITUATION_NOTES, LetterStance.OPEN)
+
+    assert "hat damit noch keine Seite gewählt" in prompt
+    assert "schließ nicht" in prompt
 
 
 async def test_draft_service_passes_the_stance_into_the_prompt() -> None:
