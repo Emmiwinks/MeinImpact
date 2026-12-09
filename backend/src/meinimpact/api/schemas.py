@@ -373,11 +373,14 @@ class BetaFeedbackRequest(BaseModel):
 
 
 class ImpactNewsItemResponse(BaseModel):
-    # "exact"/"issue": about the action's concrete matter; "background":
-    # the overarching topic, shown as background only
+    # "outcome"/"exact"/"issue": about the action's concrete matter;
+    # "background": the overarching topic, shown as background only
     level: str
     # "news" or "statement" (also "social", "other")
     kind: str
+    # "result", "development", "reaction" or "preview"; None for items
+    # found before roles existed
+    role: str | None = None
     title: str
     url: str
     snippet: str

@@ -10,6 +10,7 @@ serves what Mein Impact found on all tracked ones.
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
@@ -47,6 +48,7 @@ public_router = APIRouter(prefix="/v1/opportunities", tags=["opportunities"])
 
 PREVIEW_SIZE = 12
 # Most local first: the page is for people who live in a covered city.
+_BERLIN = ZoneInfo("Europe/Berlin")
 _PREVIEW_REGIONS = tuple(
     place.key for place in sorted(covered.LIVE, key=lambda p: (-p.depth, p.key))
 )
@@ -190,6 +192,8 @@ async def get_impact_news(
     server which action the caller did.
     """
     feed = await news_repository.feed()
+    # Stale items age out when served, not only when searched (#30)
+    today = datetime.now(_BERLIN).date()
     return schemas.ImpactNewsFeedResponse(
         opportunities=[
             schemas.ImpactNewsEntryResponse(
@@ -199,12 +203,13 @@ async def get_impact_news(
                     schemas.ImpactNewsItemResponse(
                         level=i.level,
                         kind=i.kind,
+                        role=i.role,
                         title=i.title,
                         url=i.url,
                         snippet=i.snippet,
                         published_on=i.published_on,
                     )
-                    for i in news.shown
+                    for i in news.shown(today)
                 ],
             )
             for opportunity_id, news in feed.items()

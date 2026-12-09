@@ -129,7 +129,7 @@ async def run_news_round(
         prompt, completion = completer.prompt_tokens, completer.completion_tokens
         failed = False
         try:
-            result = await ladder.run(claim.subject)
+            result = await ladder.run(claim.subject, today=day)
         except Exception:
             logger.exception("News search failed for %s", claim.opportunity_id)
             await repository.release(claim)

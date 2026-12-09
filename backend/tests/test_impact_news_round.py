@@ -70,7 +70,7 @@ def _search() -> MeteredSearch:
         title="mdr",
         url="https://www.mdr.de/x",
         content="Die Pavillons",
-        published_date="Fri, 04 Sep 2026 15:04:45 GMT",
+        published_date="Mon, 07 Jan 2030 15:04:45 GMT",
     )
     return MeteredSearch({QUERIES[EXACT]: [hit]})
 
@@ -181,8 +181,9 @@ async def test_a_failed_search_is_paid_given_back_and_ends_the_round(
 
 
 def test_worst_case_search_with_the_configured_prices() -> None:
-    # 3 credits at 0.008 + 4 calls of 4000 prompt and 1200 answer tokens
-    assert PRICES.worst_case_search == Decimal("0.084")
+    # 4 credits at 0.008 (outcome + 3 rungs) + 5 calls of 4000 prompt and
+    # 1200 answer tokens
+    assert PRICES.worst_case_search == Decimal("0.107")
 
 
 # ── Feed endpoint ─────────────────────────────────────────────────────────────
@@ -239,6 +240,7 @@ def test_news_feed_serves_what_the_app_shows_for_every_searched_action() -> None
                     {
                         "level": "exact",
                         "kind": "news",
+                        "role": None,
                         "title": "sache",
                         "url": "https://news.example/sache",
                         "snippet": "Auszug",
