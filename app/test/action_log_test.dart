@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meinimpact/l10n/app_localizations.dart';
 import 'package:meinimpact/src/app/theme/mi_theme.dart';
+import 'package:meinimpact/src/core/speech/speech_input.dart';
 import 'package:meinimpact/src/features/feed/domain/interest_weights.dart';
 import 'package:meinimpact/src/features/feed/domain/letter_recipients.dart';
 import 'package:meinimpact/src/features/feed/domain/home_location.dart';
@@ -184,6 +185,36 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(result, isTrue);
+    });
+
+    testWidgets('dictated words go into the notes the AI gets', (tester) async {
+      final repository = _LetterRepository();
+      final speech = _Speech();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: miTheme(Brightness.light),
+          home: LetterScreen(
+            opportunity: _decision(),
+            repository: repository,
+            onViewPaper: () {},
+            speech: speech,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'Bitte nicht.');
+      await tester.ensureVisible(find.byTooltip('Diktieren'));
+      await tester.tap(find.byTooltip('Diktieren'));
+      await tester.pump();
+      speech.onWords!('Der Radweg fehlt');
+      speech.onStopped!();
+      await tester.pump();
+
+      await tester.ensureVisible(findText('Brief erstellen'));
+      await tester.tap(findText('Brief erstellen'));
+      await tester.pumpAndSettle();
+      expect(repository.notes, 'Bitte nicht. Der Radweg fehlt');
     });
 
     testWidgets('offices are pre-selected and can be unticked', (tester) async {
@@ -586,4 +617,24 @@ class _LetterRepository implements OpportunityRepository {
     yield 'Sehr geehrte Damen und Herren,';
     yield ' bitte stimmen Sie zu.';
   }
+}
+
+class _Speech implements SpeechInput {
+  void Function(String words)? onWords;
+  VoidCallback? onStopped;
+
+  @override
+  Future<SpeechAvailability> prepare() async => SpeechAvailability.ready;
+
+  @override
+  Future<void> listen({
+    required void Function(String words) onWords,
+    required VoidCallback onStopped,
+  }) async {
+    this.onWords = onWords;
+    this.onStopped = onStopped;
+  }
+
+  @override
+  Future<void> stop() async {}
 }
