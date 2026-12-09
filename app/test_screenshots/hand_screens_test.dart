@@ -27,6 +27,7 @@ import 'package:meinimpact/src/features/onboarding/rucksack/rucksack_screen.dart
 import 'package:meinimpact/src/features/onboarding/value_profile_screen.dart';
 import 'package:meinimpact/src/features/tracking/domain/action_log.dart';
 import 'package:meinimpact/src/features/tracking/domain/impact_news.dart';
+import 'package:meinimpact/src/features/tracking/domain/impact_status.dart';
 import 'package:meinimpact/src/features/tracking/domain/progress.dart';
 import 'package:meinimpact/src/features/tracking/progress_widgets.dart';
 import 'package:meinimpact/src/features/tracking/streak_flame.dart';
@@ -173,6 +174,37 @@ void main() {
       ),
     );
   }
+  // Where tracked actions stand (#31): one action per state.
+  for (final (name, actions) in _statusStates()) {
+    testWidgets(
+      'impact status $name, dark',
+      (t) => shoot(
+        t,
+        'phone-impact-status-$name-dark',
+        doneActions: [for (final (entry, _) in actions) entry],
+        news: ImpactNewsFeed({
+          for (final (entry, news) in actions) entry.opportunityId: news,
+        }),
+        act: (t) => t.tap(find.text('Mein Impact')),
+      ),
+    );
+  }
+  testWidgets(
+    'impact status overview, light',
+    (t) => shoot(
+      t,
+      'phone-impact-status-overview-light',
+      brightness: Brightness.light,
+      doneActions: [
+        for (final (_, actions) in _statusStates()) actions.single.$1,
+      ],
+      news: ImpactNewsFeed({
+        for (final (_, actions) in _statusStates())
+          actions.single.$1.opportunityId: actions.single.$2,
+      }),
+      act: (t) => t.tap(find.text('Mein Impact')),
+    ),
+  );
   testWidgets(
     'longest title, dark',
     (t) => shoot(
@@ -986,6 +1018,161 @@ List<ActionLogEntry> _pitchDone() => [
         affectedTags: const ['Umwelt/Natur', 'Mobilität/Verkehr'],
       ),
     ];
+
+/// One done action per Mein Impact state, with what the feed says on it.
+List<(String, List<(ActionLogEntry, ImpactNewsEntry)>)> _statusStates() {
+  ActionLogEntry petition(String id, String title) => ActionLogEntry(
+        opportunityId: id,
+        doneAt: _in(-20),
+        via: ActionVia.inAppBrowser,
+        title: title,
+        kind: OpportunityKind.petition,
+        sourceOrg: 'openPetition',
+        sourceUrl: 'https://www.openpetition.de/petition/online/$id',
+        affectedTags: const ['Bildung/Schule'],
+      );
+  ActionLogEntry vote(String id, String title) => ActionLogEntry(
+        opportunityId: id,
+        doneAt: _in(-20),
+        via: ActionVia.letter,
+        title: title,
+        kind: OpportunityKind.decision,
+        sourceOrg: 'Ratsinformationssystem Dresden',
+        sourceUrl: 'https://ratsinfo.dresden.de/vo0050.asp?__kvonr=$id',
+        affectedTags: const ['Umwelt/Natur'],
+      );
+  CouncilStep step(
+    int days,
+    String? result, {
+    bool deciding = true,
+    String body = 'Stadtrat',
+  }) =>
+      CouncilStep(
+        meetingOn: _in(days),
+        body: body,
+        deciding: deciding,
+        result: result,
+      );
+  ImpactNewsEntry status(ImpactStatus status) =>
+      ImpactNewsEntry(checkedAt: _in(-1), status: status);
+
+  return [
+    (
+      'petition-running',
+      [
+        (
+          petition('skatehalle', 'Soll die Neustadt eine Skatehalle bekommen?'),
+          status(
+            ImpactStatus(
+              ended: false,
+              closesOn: _in(53),
+              supportCount: 1234,
+              supportGoal: 2500,
+            ),
+          ),
+        ),
+      ],
+    ),
+    (
+      'petition-ended',
+      [
+        (
+          petition(
+            'schulweg',
+            'Soll der Schulweg an der Bautzner sicherer werden?',
+          ),
+          status(
+            ImpactStatus(
+              ended: true,
+              closesOn: _in(-9),
+              endedOn: _in(-9),
+              supportCount: 4812,
+              supportGoal: 5000,
+            ),
+          ),
+        ),
+      ],
+    ),
+    (
+      'vote-upcoming',
+      [
+        (
+          vote('31000', 'Soll Dresden die Parkgebühren erhöhen?'),
+          status(
+            ImpactStatus(
+              ended: false,
+              closesOn: _in(8),
+              council: CouncilStatus(steps: [step(8, null)]),
+            ),
+          ),
+        ),
+      ],
+    ),
+    (
+      'vote-held-no-result',
+      [
+        (
+          vote('31001', 'Soll das Zschonergrundbad weiter Geld bekommen?'),
+          status(
+            ImpactStatus(
+              ended: false,
+              closesOn: _in(-5),
+              council: CouncilStatus(steps: [step(-5, null)]),
+            ),
+          ),
+        ),
+      ],
+    ),
+    (
+      'vote-result',
+      [
+        (
+          vote('30602', 'Sollen elf städtische Kitas schließen?'),
+          status(
+            ImpactStatus(
+              ended: true,
+              closesOn: _in(-13),
+              endedOn: _in(-13),
+              council: CouncilStatus(
+                steps: [step(-13, 'Zustimmung mit Änderung')],
+                decisionUrl: 'https://oparl.dresden.de/bodies/0001/'
+                    'downloadfiles/a/00924566.pdf',
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+    (
+      'vote-postponed',
+      [
+        (
+          vote('30796', 'Keine Windräder in der Dresdner Heide?'),
+          status(
+            ImpactStatus(
+              ended: false,
+              closesOn: _in(8),
+              council: CouncilStatus(
+                steps: [
+                  step(-76, 'Vertagung'),
+                  step(-41, 'Vertagung'),
+                  step(
+                    -30,
+                    'Zustimmung',
+                    deciding: false,
+                    body: 'Stadtbezirksbeirat Loschwitz',
+                  ),
+                  step(-13, 'Vertagung'),
+                  step(8, null),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  ];
+}
 
 ImpactNewsFeed _pitchNews() => ImpactNewsFeed({
       'emissionshandel': ImpactNewsEntry(
