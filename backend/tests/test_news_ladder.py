@@ -10,17 +10,26 @@ import httpx
 
 from meinimpact.infrastructure.impact.news_ladder import (
     BACKGROUND,
+    DEVELOPMENT,
     EXACT,
     ISSUE,
     MAX_AGE_DAYS,
+    OUTCOME,
+    PREVIEW,
+    REACTION,
+    RESULT,
+    SHOWN_MAX,
     CappedSearch,
     ImpactSubject,
     NewsLadder,
     SearchHit,
     TavilySearch,
+    ended_on,
     is_fresh,
     parse_judgments,
+    pick_shown,
     recent_first,
+    story_key,
 )
 
 SUBJECT = ImpactSubject(
@@ -297,3 +306,168 @@ async def test_tavily_failure_is_no_hits() -> None:
 
     assert await search.search("x", since=date(2026, 5, 1), exclude_domains=[]) == []
     assert search.credits == 0
+
+
+# --- Outcome search, roles and weights (#30) ---
+
+OUTCOME_QUERY = "Stadtbezirksbeirat beschließt Imbisspavillons Prager Straße"
+ENDED = dataclasses.replace(SUBJECT, ended_on=date(2026, 5, 20))
+
+
+class LabellingCompleter:
+    """Answers the query prompt with QUERIES plus an outcome query, and
+    judges hits by title: `labels` maps a title to (role, weight)."""
+
+    def __init__(self, labels: dict[str, tuple[str, int]]) -> None:
+        self._labels = labels
+        self.prompts: list[str] = []
+
+    async def complete_json(self, prompt: str) -> dict[str, Any]:
+        self.prompts.append(prompt)
+        if "Suchanfragen" in prompt:
+            return {**QUERIES, OUTCOME: OUTCOME_QUERY}
+        titles = [
+            line.split("] ", 1)[1] for line in prompt.splitlines() if line[:1] == "["
+        ]
+        return {
+            "results": [
+                {
+                    "i": i,
+                    "relevant": title in self._labels,
+                    "kind": "news",
+                    "role": self._labels.get(title, ("", 0))[0],
+                    "weight": self._labels.get(title, ("", 0))[1],
+                }
+                for i, title in enumerate(titles)
+            ]
+        }
+
+
+def test_an_action_has_ended_once_its_day_is_past() -> None:
+    assert ended_on(date(2026, 5, 31), TODAY) == date(2026, 5, 31)
+    assert ended_on(TODAY, TODAY) is None
+    assert ended_on(None, TODAY) is None
+
+
+async def test_an_ended_action_searches_its_outcome_first_without_stopping() -> None:
+    search = FakeSearch(
+        {
+            OUTCOME_QUERY: [_hit("beschluss", "2026-05-21")],
+            QUERIES[EXACT]: [_hit("kritik", "2026-05-25")],
+        }
+    )
+    completer = LabellingCompleter({"beschluss": (RESULT, 3), "kritik": (REACTION, 2)})
+
+    result = await NewsLadder(completer, search).run(ENDED, today=TODAY)
+
+    # The outcome does not end the ladder; the exact find does
+    assert search.queries == [OUTCOME_QUERY, QUERIES[EXACT]]
+    # From a few days before the end day, not from the action start
+    assert search.since[OUTCOME_QUERY] == date(2026, 5, 17)
+    assert [r.level for r in result.rungs] == [OUTCOME, EXACT]
+    assert [i.hit.title for i in result.items] == ["kritik", "beschluss"]
+    assert "Abgeschlossen am: 2026-05-20" in completer.prompts[0]
+
+
+async def test_an_open_action_never_searches_an_outcome() -> None:
+    search = FakeSearch({})
+    completer = LabellingCompleter({})
+
+    await NewsLadder(completer, search).run(SUBJECT, today=TODAY)
+
+    assert OUTCOME_QUERY not in search.queries
+    assert '"outcome"' not in completer.prompts[0]
+
+
+async def test_the_judge_labels_role_and_weight() -> None:
+    search = FakeSearch({QUERIES[EXACT]: [_hit("mdr"), _hit("blog")]})
+    completer = LabellingCompleter({"mdr": (DEVELOPMENT, 3)})
+
+    result = await NewsLadder(completer, search).run(SUBJECT, today=TODAY)
+
+    judged = {j.hit.title: j for j in result.rungs[0].hits}
+    assert (judged["mdr"].role, judged["mdr"].weight) == (DEVELOPMENT, 3)
+    assert (judged["blog"].role, judged["blog"].weight) == (None, None)
+    assert "role" in completer.prompts[-1]
+
+
+def test_unknown_roles_and_weights_fall_back() -> None:
+    hits = [_hit("a"), _hit("b"), _hit("c")]
+    answer = {
+        "results": [
+            {"i": 0, "relevant": True, "kind": "news", "role": "?", "weight": 7},
+            {"i": 1, "relevant": True, "kind": "news", "weight": True},
+            {"i": 2, "relevant": False, "kind": "news", "role": RESULT, "weight": 3},
+        ]
+    }
+
+    judged = parse_judgments(answer, hits)
+
+    assert [(j.role, j.weight) for j in judged] == [
+        (REACTION, 2),
+        (REACTION, 2),
+        (None, None),
+    ]
+
+
+@dataclasses.dataclass(frozen=True)
+class Item:
+    title: str
+    role: str | None = REACTION
+    weight: int | None = 2
+    published_on: date | None = date(2026, 5, 20)
+    level: str = EXACT
+
+
+def _titles(items: Sequence[Item]) -> list[str]:
+    return [i.title for i in pick_shown(items)]
+
+
+def test_shows_at_most_three_results_first_then_by_weight() -> None:
+    items = [
+        Item("blog neu", weight=1, published_on=date(2026, 5, 30)),
+        Item("zdf", weight=3, published_on=date(2026, 5, 10)),
+        Item("lokal", weight=2, published_on=date(2026, 5, 25)),
+        Item("beschluss", role=RESULT, weight=2, published_on=date(2026, 4, 1)),
+        Item("verbaende", weight=2, published_on=date(2026, 5, 1)),
+    ]
+
+    # Picked: the result, zdf (weight 3), then the newer weight-2 item;
+    # shown newest first
+    assert _titles(items) == ["lokal", "zdf", "beschluss"]
+    assert len(pick_shown(items)) == SHOWN_MAX
+
+
+def test_previews_only_when_nothing_else_is_there() -> None:
+    preview = Item("steht an", role=PREVIEW, weight=3)
+
+    assert _titles([preview, Item("kritik", weight=1)]) == ["kritik"]
+    assert _titles([preview]) == ["steht an"]
+
+
+def test_the_same_story_from_two_sites_is_shown_once() -> None:
+    items = [
+        Item("Rat stoppt Pavillons | Sächsische", weight=3),
+        Item("Rat stoppt Pavillons - Dresdner Neueste Nachrichten", weight=2),
+        Item("Händler sind erleichtert", weight=2),
+    ]
+
+    assert _titles(items) == [
+        "Rat stoppt Pavillons | Sächsische",
+        "Händler sind erleichtert",
+    ]
+
+
+def test_background_only_when_no_specific_item() -> None:
+    background = Item("thema", level=BACKGROUND, published_on=date(2026, 5, 30))
+    older = Item("thema alt", level=BACKGROUND, published_on=date(2026, 5, 1))
+
+    assert _titles([older, background]) == ["thema"]
+    assert _titles([background, Item("sache")]) == ["sache"]
+
+
+def test_story_key_drops_the_site_name() -> None:
+    assert story_key("Kita zu: Eltern wütend | mdr.de") == story_key(
+        "Kita zu: Eltern wütend - AfD-Fraktion im Bundestag"
+    )
+    assert story_key("Kita zu") != story_key("Kita auf")

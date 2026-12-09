@@ -45,6 +45,7 @@ from meinimpact.infrastructure.impact.news_ladder import (
     LadderResult,
     NewsLadder,
     TavilySearch,
+    ended_on,
     parse_published,
     search_since,
 )
@@ -66,6 +67,7 @@ def _subject(r: OpportunityRecord) -> ImpactSubject:
         locality=r.locality,
         source_url=r.source_url,
         since=search_since(r.opens_on, r.first_seen_at.date()),
+        ended_on=ended_on(r.closes_on, datetime.now(UTC).date()),
     )
 
 
@@ -165,7 +167,8 @@ def _report(rows: list[dict[str, object]], started: datetime) -> str:
             f"## {subject['title']}",  # type: ignore[index]
             "",
             f"{row['state']} · {subject['kind']} · {subject['organizer'] or ''} · "  # type: ignore[index]
-            f"since {subject['since']} · [Quelle]({subject['source_url']})",  # type: ignore[index]
+            f"since {subject['since']} · ended {subject['ended_on'] or '-'} · "  # type: ignore[index]
+            f"[Quelle]({subject['source_url']})",  # type: ignore[index]
             "",
         ]
         if "error" in row:
@@ -178,7 +181,8 @@ def _report(rows: list[dict[str, object]], started: datetime) -> str:
             published = parse_published(h["hit"]["published_date"])
             age = f"{(started.date() - published).days} days" if published else "?"
             lines.append(
-                f"- {published or 'undated'} ({age}) · {h['kind']} · "
+                f"- {published or 'undated'} ({age}) · {h['level']} · "
+                f"{h['role']} · w{h['weight']} · {h['kind']} · "
                 f"[{h['hit']['title'] or h['hit']['url']}]({h['hit']['url']})"
             )
         if not shown:
@@ -193,7 +197,8 @@ def _report(rows: list[dict[str, object]], started: datetime) -> str:
                 mark = "✅" if h["relevant"] else "❌"
                 hit = h["hit"]
                 lines.append(
-                    f"- {mark} {h['kind']} · [{hit['title'] or hit['url']}]({hit['url']})"
+                    f"- {mark} {h['kind']} · {h['role'] or ''} · w{h['weight'] or ''} · "
+                    f"[{hit['title'] or hit['url']}]({hit['url']})"
                     f" · {hit['published_date'] or '?'} · {h['reason']}"
                 )
             lines.append("")
@@ -246,7 +251,9 @@ async def main() -> None:
                 )
                 row["result"] = {
                     **asdict(result),
-                    "items": [asdict(i) for i in result.items],
+                    "items": [
+                        {**asdict(i.judged), "level": i.level} for i in result.items
+                    ],
                 }
             except Exception as error:
                 row["error"] = repr(error)

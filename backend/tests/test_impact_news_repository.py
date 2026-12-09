@@ -1,5 +1,6 @@
 """Storing news about tracked opportunities, and what the app is shown."""
 
+import dataclasses
 from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import select
@@ -9,6 +10,8 @@ from meinimpact.infrastructure.impact.news_ladder import (
     BACKGROUND,
     EXACT,
     ISSUE,
+    OUTCOME,
+    RESULT,
     JudgedHit,
     LadderResult,
     Rung,
@@ -167,7 +170,8 @@ def test_stale_items_age_out_per_rung() -> None:
         ),
     )
 
-    assert [i.title for i in news.shown(TODAY)] == ["sache neu", "ort neu"]
+    # Newest first
+    assert [i.title for i in news.shown(TODAY)] == ["ort neu", "sache neu"]
 
 
 def test_stale_specific_items_leave_room_for_fresh_background() -> None:
@@ -218,3 +222,18 @@ def test_published_dates_in_both_tavily_formats() -> None:
     assert parse_published("2026-10-16T08:00:00Z") == date(2026, 10, 16)
     assert parse_published("gestern") is None
     assert parse_published(None) is None
+
+
+async def test_outcome_items_keep_role_and_weight(db_session: AsyncSession) -> None:
+    record = await _opportunity(db_session)
+    repository = PostgresImpactNewsRepository(db_session)
+    beschluss = dataclasses.replace(
+        _judged("beschluss", published="2026-11-10"), role=RESULT, weight=3
+    )
+
+    await repository.save(record.id, _result((OUTCOME, (beschluss,))), checked_at=FIRST)
+    news = await repository.news_for(record.id)
+
+    [item] = news.items
+    assert (item.level, item.role, item.weight) == (OUTCOME, RESULT, 3)
+    assert news.shown(FIRST.date()) == (item,)

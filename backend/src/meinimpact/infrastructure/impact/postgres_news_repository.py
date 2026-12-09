@@ -18,11 +18,12 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from meinimpact.infrastructure.impact.news_ladder import (
-    BACKGROUND,
     ImpactSubject,
     LadderResult,
+    ended_on,
     is_fresh,
     parse_published,
+    pick_shown,
     search_since,
 )
 from meinimpact.infrastructure.models import (
@@ -46,6 +47,9 @@ class ImpactNewsItem:
     snippet: str
     published_on: date | None
     found_at: datetime
+    # news_ladder.ROLES and WEIGHTS; None for items found before they existed
+    role: str | None = None
+    weight: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,15 +60,15 @@ class ImpactNews:
     items: tuple[ImpactNewsItem, ...]
 
     def shown(self, today: date) -> tuple[ImpactNewsItem, ...]:
-        """Every fresh specific item, else at most one fresh background
-        item, newest first; nothing rather than stale items."""
-        fresh = tuple(
-            i
-            for i in self.items
-            if is_fresh(i.level, i.published_on, i.found_at.date(), today)
+        """The fresh items `pick_shown` picks, newest first; nothing rather
+        than stale items."""
+        return pick_shown(
+            [
+                i
+                for i in self.items
+                if is_fresh(i.level, i.published_on, i.found_at.date(), today)
+            ]
         )
-        specific = tuple(i for i in fresh if i.level != BACKGROUND)
-        return specific or tuple(i for i in fresh if i.level == BACKGROUND)[:1]
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,6 +123,7 @@ class PostgresImpactNewsRepository:
                 locality=record.locality,
                 source_url=record.source_url,
                 since=search_since(record.opens_on, record.first_seen_at.date()),
+                ended_on=ended_on(record.closes_on, now.date()),
             ),
             previous_checked_at=previous,
         )
@@ -147,6 +152,8 @@ class PostgresImpactNewsRepository:
                 "snippet": judged.hit.content[:_SNIPPET_CHARS],
                 "published_on": parse_published(judged.hit.published_date),
                 "reason": judged.reason,
+                "role": judged.role,
+                "weight": judged.weight,
                 "found_at": checked_at,
             }
             for rung in result.rungs
@@ -245,6 +252,8 @@ class PostgresImpactNewsRepository:
                     snippet=r.snippet,
                     published_on=r.published_on,
                     found_at=r.found_at,
+                    role=r.role,
+                    weight=r.weight,
                 )
             )
         return defaultdict(tuple, {k: tuple(v) for k, v in grouped.items()})

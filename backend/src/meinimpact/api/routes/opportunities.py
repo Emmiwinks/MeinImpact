@@ -203,6 +203,7 @@ async def get_impact_news(
                     schemas.ImpactNewsItemResponse(
                         level=i.level,
                         kind=i.kind,
+                        role=i.role,
                         title=i.title,
                         url=i.url,
                         snippet=i.snippet,
