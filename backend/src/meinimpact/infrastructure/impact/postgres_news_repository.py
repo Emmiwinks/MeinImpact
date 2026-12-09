@@ -12,16 +12,18 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
-from email.utils import parsedate_to_datetime
 
 from sqlalchemy import ColumnElement, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from meinimpact.infrastructure.impact.news_ladder import (
-    BACKGROUND,
     ImpactSubject,
     LadderResult,
+    ended_on,
+    is_fresh,
+    parse_published,
+    pick_shown,
     search_since,
 )
 from meinimpact.infrastructure.models import (
@@ -45,6 +47,9 @@ class ImpactNewsItem:
     snippet: str
     published_on: date | None
     found_at: datetime
+    # news_ladder.ROLES and WEIGHTS; None for items found before they existed
+    role: str | None = None
+    weight: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,11 +59,16 @@ class ImpactNews:
     # Newest first
     items: tuple[ImpactNewsItem, ...]
 
-    @property
-    def shown(self) -> tuple[ImpactNewsItem, ...]:
-        """Every specific item, else at most one background item."""
-        specific = tuple(i for i in self.items if i.level != BACKGROUND)
-        return specific or tuple(i for i in self.items if i.level == BACKGROUND)[:1]
+    def shown(self, today: date) -> tuple[ImpactNewsItem, ...]:
+        """The fresh items `pick_shown` picks, newest first; nothing rather
+        than stale items."""
+        return pick_shown(
+            [
+                i
+                for i in self.items
+                if is_fresh(i.level, i.published_on, i.found_at.date(), today)
+            ]
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,6 +123,7 @@ class PostgresImpactNewsRepository:
                 locality=record.locality,
                 source_url=record.source_url,
                 since=search_since(record.opens_on, record.first_seen_at.date()),
+                ended_on=ended_on(record.closes_on, now.date()),
             ),
             previous_checked_at=previous,
         )
@@ -141,6 +152,8 @@ class PostgresImpactNewsRepository:
                 "snippet": judged.hit.content[:_SNIPPET_CHARS],
                 "published_on": parse_published(judged.hit.published_date),
                 "reason": judged.reason,
+                "role": judged.role,
+                "weight": judged.weight,
                 "found_at": checked_at,
             }
             for rung in result.rungs
@@ -239,21 +252,8 @@ class PostgresImpactNewsRepository:
                     snippet=r.snippet,
                     published_on=r.published_on,
                     found_at=r.found_at,
+                    role=r.role,
+                    weight=r.weight,
                 )
             )
         return defaultdict(tuple, {k: tuple(v) for k, v in grouped.items()})
-
-
-def parse_published(value: str | None) -> date | None:
-    """Tavily dates come as RFC 2822 ("Fri, 04 Sep 2026 15:04:45 GMT"),
-    sometimes ISO; anything else is unknown."""
-    if not value:
-        return None
-    try:
-        return parsedate_to_datetime(value).date()
-    except TypeError, ValueError:
-        pass
-    try:
-        return date.fromisoformat(value[:10])
-    except ValueError:
-        return None

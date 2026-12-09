@@ -222,8 +222,16 @@ class OpportunityNewsRecord(Base):
     __table_args__ = (
         UniqueConstraint("opportunity_id", "url", name="uq_opportunity_news_url"),
         CheckConstraint(
-            "level IN ('exact', 'issue', 'background')",
+            "level IN ('outcome', 'exact', 'issue', 'background')",
             name="opportunity_news_level",
+        ),
+        CheckConstraint(
+            "role IS NULL OR role IN ('result', 'development', 'reaction', 'preview')",
+            name="opportunity_news_role",
+        ),
+        CheckConstraint(
+            "weight IS NULL OR weight BETWEEN 1 AND 3",
+            name="opportunity_news_weight",
         ),
     )
 
@@ -244,6 +252,9 @@ class OpportunityNewsRecord(Base):
     published_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     # The judge's one-sentence verdict, for review
     reason: Mapped[str] = mapped_column(Text, nullable=False)
+    # news_ladder.ROLES and WEIGHTS; NULL for items found before they existed
+    role: Mapped[str | None] = mapped_column(Text, nullable=True)
+    weight: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     found_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 

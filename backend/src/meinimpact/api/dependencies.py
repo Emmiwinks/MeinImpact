@@ -157,7 +157,7 @@ def get_ai_generator(settings: Settings = Depends(get_settings)) -> AiTextGenera
         return MistralTextGenerator(
             api_key=settings.mistral_api_key,
             base_url=settings.mistral_base_url,
-            model=settings.mistral_model,
+            model=settings.mistral_letter_model,
         )
     return DummyTextGenerator()
 

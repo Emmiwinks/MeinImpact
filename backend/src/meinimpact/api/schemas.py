@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from meinimpact.domain.entities import Opportunity
+from meinimpact.domain.letters import LetterStance
 from meinimpact.infrastructure.feedback.postgres_feedback_repository import (
     CardReason,
     MessageKind,
@@ -373,11 +374,14 @@ class BetaFeedbackRequest(BaseModel):
 
 
 class ImpactNewsItemResponse(BaseModel):
-    # "exact"/"issue": about the action's concrete matter; "background":
-    # the overarching topic, shown as background only
+    # "outcome"/"exact"/"issue": about the action's concrete matter;
+    # "background": the overarching topic, shown as background only
     level: str
     # "news" or "statement" (also "social", "other")
     kind: str
+    # "result", "development", "reaction" or "preview"; None for items
+    # found before roles existed
+    role: str | None = None
     title: str
     url: str
     snippet: str
@@ -408,8 +412,12 @@ class LetterRequest(BaseModel):
     """Request for a streaming letter on an upcoming council decision.
 
     `notes` is what the user typed for the AI: their stance, their own
-    situation, points to make. Nothing from the on-device profile is sent.
+    situation, points to make. `stance` is the chip the user picked; a
+    missing value means "open" (a balanced letter). Nothing from the
+    on-device profile is sent. Both are political preference data: they
+    shape the prompt only and are never logged or stored.
     """
 
     opportunity_id: UUID
     notes: str | None = Field(default=None, max_length=1000)
+    stance: LetterStance = LetterStance.OPEN

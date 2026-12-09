@@ -52,7 +52,9 @@ async def stream_letter(
         # the SSE spec; the naive version let that raw newline corrupt the
         # frame boundary, silently dropping the *next* token client-side —
         # exactly the "missing chunk of text" bug this fixes.
-        async for token in draft_service.stream_letter(opportunity, request.notes):
+        async for token in draft_service.stream_letter(
+            opportunity, request.notes, request.stance
+        ):
             yield encode_sse(event="message", data=token)
         yield encode_sse(event="message", data="[DONE]")
 
