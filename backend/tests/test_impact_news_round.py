@@ -12,7 +12,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from meinimpact.api.dependencies import get_impact_news_repository
+from meinimpact.api.dependencies import (
+    get_impact_news_repository,
+    get_impact_status_repository,
+)
 from meinimpact.core.config import Settings
 from meinimpact.infrastructure.impact.news_ladder import BACKGROUND, EXACT, SearchHit
 from meinimpact.infrastructure.impact.postgres_news_repository import (
@@ -215,6 +218,21 @@ class FakeNewsRepository:
         }
 
 
+class NoStatusRepository:
+    async def feed(self, today: date) -> dict[uuid.UUID, object]:
+        return {}
+
+
+_NO_STATUS = {
+    "ended": False,
+    "closes_on": None,
+    "ended_on": None,
+    "support_count": None,
+    "support_goal": None,
+    "council": None,
+}
+
+
 def _auth(client: TestClient) -> Mapping[str, str]:
     response = client.post(
         "/v1/auth/anonymous-session",
@@ -226,6 +244,7 @@ def _auth(client: TestClient) -> Mapping[str, str]:
 def test_news_feed_serves_what_the_app_shows_for_every_searched_action() -> None:
     app = create_app(Settings(jwt_secret="test-secret"))
     app.dependency_overrides[get_impact_news_repository] = FakeNewsRepository
+    app.dependency_overrides[get_impact_status_repository] = NoStatusRepository
     client = TestClient(app)
 
     response = client.get("/v1/opportunities/news", headers=_auth(client))
@@ -247,11 +266,13 @@ def test_news_feed_serves_what_the_app_shows_for_every_searched_action() -> None
                         "published_on": "2026-09-04",
                     }
                 ],
+                **_NO_STATUS,
             },
             {
                 "opportunity_id": str(_NOTHING),
                 "checked_at": "2030-01-15T09:00:00Z",
                 "items": [],
+                **_NO_STATUS,
             },
         ]
     }

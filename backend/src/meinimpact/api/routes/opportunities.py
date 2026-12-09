@@ -5,7 +5,7 @@ Bauleitplan display...), so the pool response already carries everything
 the feed card and its detail view need. No separate detail endpoint; only
 council decisions have one more: the recipients of a letter. `tracked`
 takes the app's anonymous mark that someone did an opportunity; `news`
-serves what Mein Impact found on all tracked ones.
+serves what Mein Impact found on all tracked ones and where they stand.
 """
 
 from collections.abc import Sequence
@@ -19,6 +19,7 @@ from meinimpact.api import schemas
 from meinimpact.api.dependencies import (
     get_council_repository,
     get_impact_news_repository,
+    get_impact_status_repository,
     get_locality_resolver,
     get_opportunity_repository,
     require_principal,
@@ -34,6 +35,10 @@ from meinimpact.infrastructure.geo.locality import LocalityResolver, Reach
 from meinimpact.infrastructure.impact.postgres_news_repository import (
     PostgresImpactNewsRepository,
 )
+from meinimpact.infrastructure.impact.postgres_status_repository import (
+    PostgresImpactStatusRepository,
+)
+from meinimpact.infrastructure.impact.status import CouncilStatus
 from meinimpact.infrastructure.listings.model import ActionKind
 from meinimpact.services.recipients import resolve_recipients
 
@@ -185,8 +190,12 @@ async def mark_tracked(
 @router.get("/news")
 async def get_impact_news(
     news_repository: PostgresImpactNewsRepository = Depends(get_impact_news_repository),
+    status_repository: PostgresImpactStatusRepository = Depends(
+        get_impact_status_repository
+    ),
 ) -> schemas.ImpactNewsFeedResponse:
-    """News on every tracked opportunity, for the app's Mein Impact view.
+    """News and status of every tracked opportunity, for the app's Mein
+    Impact view. Tracked ones not searched yet come with no news.
 
     The whole feed, never one opportunity: asking for one would tell the
     server which action the caller did.
@@ -194,11 +203,18 @@ async def get_impact_news(
     feed = await news_repository.feed()
     # Stale items age out when served, not only when searched (#30)
     today = datetime.now(_BERLIN).date()
-    return schemas.ImpactNewsFeedResponse(
-        opportunities=[
+    statuses = await status_repository.feed(today)
+    entries: list[schemas.ImpactNewsEntryResponse] = []
+    for opportunity_id in [*feed, *(i for i in statuses if i not in feed)]:
+        news = feed.get(opportunity_id)
+        status_ = statuses.get(opportunity_id)
+        checked_at = news.checked_at if news is not None else None
+        if checked_at is None and status_ is None:
+            continue
+        entries.append(
             schemas.ImpactNewsEntryResponse(
                 opportunity_id=opportunity_id,
-                checked_at=news.checked_at,
+                checked_at=checked_at,
                 items=[
                     schemas.ImpactNewsItemResponse(
                         level=i.level,
@@ -209,12 +225,35 @@ async def get_impact_news(
                         snippet=i.snippet,
                         published_on=i.published_on,
                     )
-                    for i in news.shown(today)
+                    for i in (news.shown(today) if news is not None else ())
                 ],
+                ended=status_.ended if status_ else False,
+                closes_on=status_.closes_on if status_ else None,
+                ended_on=status_.ended_on if status_ else None,
+                support_count=status_.support_count if status_ else None,
+                support_goal=status_.support_goal if status_ else None,
+                council=_council(status_.council) if status_ else None,
             )
-            for opportunity_id, news in feed.items()
-            if news.checked_at is not None
-        ]
+        )
+    return schemas.ImpactNewsFeedResponse(opportunities=entries)
+
+
+def _council(
+    council: CouncilStatus | None,
+) -> schemas.CouncilStatusResponse | None:
+    if council is None:
+        return None
+    return schemas.CouncilStatusResponse(
+        steps=[
+            schemas.CouncilStepResponse(
+                meeting_on=s.meeting_on,
+                body=s.body,
+                deciding=s.deciding,
+                result=s.result,
+            )
+            for s in council.steps
+        ],
+        decision_url=council.decision_url,
     )
 
 

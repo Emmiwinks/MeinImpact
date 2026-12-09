@@ -24,6 +24,9 @@ from meinimpact.infrastructure.geo.plz import PlzIndex
 from meinimpact.infrastructure.impact.postgres_news_repository import (
     PostgresImpactNewsRepository,
 )
+from meinimpact.infrastructure.impact.postgres_status_repository import (
+    PostgresImpactStatusRepository,
+)
 from meinimpact.infrastructure.listings.catalog import default_locality_resolver
 from meinimpact.infrastructure.opportunities.postgres_opportunity_repository import (
     PostgresOpportunityRepository,
@@ -123,6 +126,13 @@ def get_impact_news_repository(
 ) -> PostgresImpactNewsRepository:
     """Returns the PostgreSQL-backed Mein Impact news repository."""
     return PostgresImpactNewsRepository(session)
+
+
+def get_impact_status_repository(
+    session: AsyncSession = Depends(get_db_session),
+) -> PostgresImpactStatusRepository:
+    """Returns the PostgreSQL-backed Mein Impact status repository."""
+    return PostgresImpactStatusRepository(session)
 
 
 def get_usage_repository(
