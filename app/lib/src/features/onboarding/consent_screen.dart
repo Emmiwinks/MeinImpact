@@ -92,10 +92,10 @@ class _ConsentScreenState extends State<ConsentScreen> {
                       const _Fact(
                         icon: Icons.mic_none_rounded,
                         text: TextSpan(
-                          text: 'Diktierst du, macht die Spracherkennung '
-                              'deines Handys aus Sprache Text, je nach Handy '
-                              'über einen Dienst wie Google. Aufnahmen '
-                              'bekommen wir nicht.',
+                          text: 'Diktierst du, macht dein Handy daraus Text: '
+                              'ab Android 12 meist direkt auf dem Handy, '
+                              'sonst oft über Google. Die Aufnahme bekommen '
+                              'wir nie.',
                         ),
                       ),
                       const _Fact(
