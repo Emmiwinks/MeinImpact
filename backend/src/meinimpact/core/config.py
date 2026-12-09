@@ -27,10 +27,13 @@ class Settings(BaseSettings):
     jwt_audience: str = "meinimpact-app"
     access_token_minutes: int = 15
     mistral_api_key: str | None = None
-    mistral_model: str = "mistral-small-latest"
+    # Letter drafts (#23/#24): mistral-small let the stance chip outvote the
+    # user's words and invented personal details; medium follows the
+    # prompt (samples, 2026-12-09). Replaces the old MEINIMPACT_MISTRAL_MODEL,
+    # which deployments still pin to small and is now ignored.
+    mistral_letter_model: str = "mistral-medium-latest"
     # Listing enrichment needs reliable multi-constraint structured output,
-    # which mistral-small did not deliver in calibration. Separate from
-    # mistral_model, which stays small/cheap for letter-draft generation.
+    # which mistral-small did not deliver in calibration.
     mistral_extraction_model: str = "mistral-medium-latest"
     mistral_base_url: str = "https://api.mistral.ai/v1"
     # Mein Impact news search (infrastructure/impact/news_ladder.py)

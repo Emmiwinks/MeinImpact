@@ -16,7 +16,7 @@ def test_get_ai_generator_uses_mistral_when_api_key_exists() -> None:
         Settings(
             mistral_api_key="secret",
             mistral_base_url="https://api.example.test/v1",
-            mistral_model="model-name",
+            mistral_letter_model="model-name",
         )
     )
 

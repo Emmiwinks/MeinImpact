@@ -86,7 +86,7 @@ def test_open_stance_without_notes_keeps_the_balanced_letter() -> None:
     assert "Bleib neutral" in prompt
     assert "kurze Rückmeldung, wie das Gremium abstimmen will" in prompt
     assert "Die Person ist" not in prompt
-    assert "bittet ausdrücklich darum" not in prompt
+    assert "Bitte ausdrücklich darum" not in prompt
 
 
 @pytest.mark.parametrize("stance", list(POSITIONED))
@@ -96,7 +96,7 @@ def test_a_chip_without_notes_takes_a_clear_side(stance: LetterStance) -> None:
     prompt = build_prompt(DECISION, None, stance)
 
     assert f"Die Person ist {position}." in prompt
-    assert f"bittet ausdrücklich darum, {vote} die Vorlage zu stimmen" in prompt
+    assert f"Bitte ausdrücklich darum, {vote} die Vorlage zu stimmen" in prompt
     assert "Bleib neutral" not in prompt
     assert "kurze Rückmeldung" not in prompt
     assert "<<<" not in prompt
@@ -110,7 +110,6 @@ def test_strong_chips_ask_for_emphasis_and_plain_ones_for_firmness(
 
     assert ("Schreib mit Nachdruck" in prompt) == (stance in STRONG)
     assert ("Schreib bestimmt und eindeutig" in prompt) == (stance not in STRONG)
-    assert "relativier" in prompt.lower()
 
 
 @pytest.mark.parametrize("notes", [STRONG_NOTES, MILD_NOTES])
@@ -118,20 +117,18 @@ def test_notes_carry_position_and_intensity_through(notes: str) -> None:
     prompt = build_prompt(DECISION, notes, LetterStance.OPEN)
 
     assert f"<<<\n{notes}\n>>>" in prompt
-    assert "Übernimm ihre Position und ihre Tonlage" in prompt
-    assert "ist der Brief genauso deutlich und zugespitzt" in prompt
-    assert "bleibt er zurückhaltend" in prompt
-    assert "Schwäche nichts ab" in prompt
+    assert "Übernimm ihre Position, ihre Punkte und ihre Tonlage" in prompt
+    assert "Scharf bleibt scharf, zurückhaltend bleibt zurückhaltend" in prompt
     assert "Bleib neutral" not in prompt
 
 
-def test_notes_without_a_direction_and_an_open_chip_take_no_side() -> None:
+def test_a_mere_situation_is_not_a_side() -> None:
     prompt = build_prompt(DECISION, SITUATION_NOTES, LetterStance.OPEN)
 
-    assert "ihre Position ergibt sich allein aus ihren Worten" in prompt
-    assert "ergreif selbst keine Partei" in prompt
-    assert "Gewählte Haltung" not in prompt
-    assert "Ist die Person für oder gegen die Vorlage" in prompt
+    assert "Nehmen ihre Worte keine Seite, ergreif auch du keine" in prompt
+    assert "Schilderung der eigenen Lage ist noch keine Seite" in prompt
+    assert "angetippt" not in prompt
+    assert "Hat der Brief eine Seite" in prompt
 
 
 @pytest.mark.parametrize("stance", list(POSITIONED))
@@ -142,50 +139,31 @@ def test_own_words_win_over_the_chip(notes: str, stance: LetterStance) -> None:
     prompt = build_prompt(DECISION, notes, stance)
 
     assert f"<<<\n{notes}\n>>>" in prompt
-    assert "Bestimme die Richtung des Briefs zuerst allein aus ihren" in prompt
-    assert f"die Haltung „{position}“ angetippt" in prompt
-    assert "Ihre eigenen Worte haben Vorrang" in prompt
-    assert "gilt für alles, was ihre Worte offenlassen" in prompt
+    assert "Ihre Worte entscheiden, ob sie dafür oder dagegen ist" in prompt
+    assert f"außerdem „{position}“ angetippt" in prompt
+    assert "das zählt nur, wenn ihre Worte keine Seite nehmen" in prompt
     # The chip comes after the user's words, and the request names no
     # direction of its own, so the chip cannot outvote the words.
     assert prompt.index("<<<") < prompt.index("angetippt")
     assert f"{vote} die Vorlage zu stimmen" not in prompt
-    assert "Ist die Person für oder gegen die Vorlage" in prompt
+    assert "Hat der Brief eine Seite" in prompt
     assert ("Schreib mit Nachdruck" in prompt) == (stance in STRONG)
 
 
 @pytest.mark.parametrize("stance", list(LetterStance))
-@pytest.mark.parametrize("notes", [None, STRONG_NOTES, MILD_NOTES])
-def test_every_prompt_keeps_the_civility_floor(
-    notes: str | None, stance: LetterStance
-) -> None:
-    prompt = build_prompt(DECISION, notes, stance)
-
-    assert "keine Beleidigungen" in prompt
-    assert "Drohungen" in prompt
-    assert "unbelegten Vorwürfe" in prompt
-    assert "harte, sachliche Kritik" in prompt
-    assert "nie gegen Menschen" in prompt
-    assert "Unterstellungen von Unfähigkeit oder böser" in prompt
-
-
-@pytest.mark.parametrize("stance", list(LetterStance))
 @pytest.mark.parametrize("notes", [None, STRONG_NOTES, SITUATION_NOTES])
-def test_every_prompt_forbids_invented_facts_and_placeholders(
+def test_every_prompt_keeps_the_civility_and_fact_rules(
     notes: str | None, stance: LetterStance
 ) -> None:
     prompt = build_prompt(DECISION, notes, stance)
 
-    assert "Über die Person weißt du nur, was in ihrem Anliegen" in prompt
-    assert "neue Tatsachen nicht" in prompt
-    assert "kein Platzhalter wie „[Ihr Name]“" in prompt
-
-
-def test_a_mere_situation_is_not_a_stance() -> None:
-    prompt = build_prompt(DECISION, SITUATION_NOTES, LetterStance.OPEN)
-
-    assert "hat damit noch keine Seite gewählt" in prompt
-    assert "schließ nicht" in prompt
+    assert "Eine Haltung vom ersten bis zum letzten Satz" in prompt
+    assert "nie gegen Menschen" in prompt
+    assert "keine Beleidigungen, Drohungen" in prompt
+    assert "harte, sachliche Kritik" in prompt
+    assert "Erfinde nichts" in prompt
+    assert "ohne weitere Zahlen" in prompt
+    assert "kein Name, kein Platzhalter" in prompt
 
 
 async def test_draft_service_passes_the_stance_into_the_prompt() -> None:

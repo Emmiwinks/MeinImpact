@@ -72,7 +72,7 @@ async def main(stances: list[LetterStance]) -> None:
         MistralTextGenerator(
             api_key=settings.mistral_api_key,
             base_url=settings.mistral_base_url,
-            model=settings.mistral_model,
+            model=settings.mistral_letter_model,
         )
     )
     for label, notes in INPUTS.items():
