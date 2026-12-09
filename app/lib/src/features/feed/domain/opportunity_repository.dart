@@ -1,6 +1,7 @@
 import '../../tracking/domain/impact_news.dart';
 import 'home_location.dart';
 import 'letter_recipients.dart';
+import 'letter_stance.dart';
 import 'opportunity.dart';
 
 /// The feed's data boundary. "What this means for you" is precomputed
@@ -18,9 +19,13 @@ abstract interface class OpportunityRepository {
   Future<PlzLookup?> locate(String plz);
 
   /// Streams an AI-drafted letter about a council decision, chunk by chunk.
-  /// [notes] is what the user typed for the AI; nothing from the profile is
-  /// sent.
-  Stream<String> streamLetter(String opportunityId, {String? notes});
+  /// [notes] is what the user typed for the AI and [stance] the chip they
+  /// picked; nothing from the profile is sent.
+  Stream<String> streamLetter(
+    String opportunityId, {
+    String? notes,
+    LetterStance stance = LetterStance.open,
+  });
 
   /// Who a letter about a council decision goes to.
   Future<LetterRecipients> letterRecipients(String opportunityId);
