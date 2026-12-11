@@ -39,6 +39,19 @@ void main() {
     expect(find.text('Neu malen'), findsOneWidget);
   });
 
+  testWidgets('unlike the reveal, the profile card waits for a tap',
+      (tester) async {
+    await _pump(
+      tester,
+      const UserProfile(werte: {'wirtschaft_gleichheit': -2}),
+    );
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Zum Anzeigen tippen'), findsOneWidget);
+    expect(find.text('Umverteilung'), findsNothing);
+  });
+
   testWidgets('without answers it says so', (tester) async {
     await _pump(tester, const UserProfile());
 

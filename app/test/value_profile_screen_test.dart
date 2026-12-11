@@ -9,6 +9,7 @@ void main() {
     WidgetTester tester,
     void Function(Map<String, double>) onComplete, {
     Map<String, double> initial = const {},
+    bool reducedMotion = false,
   }) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3;
@@ -16,9 +17,27 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: miTheme(Brightness.dark),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            disableAnimations: reducedMotion,
+          ),
+          child: child!,
+        ),
         home: ValueProfileScreen(onComplete: onComplete, initial: initial),
       ),
     );
+  }
+
+  // Every question answered, ready for "Fertig".
+  final answered = {
+    for (final (i, key) in werteQuestionKeys.indexed) key: i / 4 - 1,
+  };
+
+  Future<void> toLastQuestion(WidgetTester tester) async {
+    for (var i = 0; i < 7; i++) {
+      await tester.tap(find.text('Weiter'));
+      await tester.pumpAndSettle();
+    }
   }
 
   Future<void> tapTrack(WidgetTester tester, double along) async {
@@ -51,8 +70,8 @@ void main() {
     await tester.tap(find.text('Fertig'));
     await tester.pumpAndSettle();
 
-    // The picture is framed before the answers go anywhere.
-    expect(find.text('Dein Bild'), findsOneWidget);
+    // The picture is framed and turned over before the answers go anywhere.
+    expect(find.text('Deine Werte'), findsOneWidget);
     expect(result, isNull);
 
     await tester.tap(find.text('Weiter'));
@@ -142,6 +161,61 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(cancelled, isTrue);
+  });
+
+  testWidgets('the framed picture rests, then turns over to the values',
+      (tester) async {
+    await pump(tester, (_) {}, initial: answered);
+    await toLastQuestion(tester);
+    await tester.tap(find.text('Fertig'));
+
+    // Framed and settled: still the picture, no values yet.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1500));
+    expect(find.text('Dein Bild'), findsOneWidget);
+    expect(find.text('Umverteilung'), findsNothing);
+
+    // Then it turns by itself, no tap needed.
+    await tester.pumpAndSettle();
+    expect(find.text('Deine Werte'), findsOneWidget);
+    for (final pole in ['Umverteilung', 'Freier Markt', 'Bewahren']) {
+      expect(find.text(pole), findsOneWidget);
+    }
+    expect(find.text('Weiter'), findsOneWidget);
+
+    // A tap turns it back to the picture, and over again.
+    await tester.tap(find.byKey(const ValueKey('werte-karte')));
+    await tester.pumpAndSettle();
+    expect(find.text('Dein Bild'), findsOneWidget);
+    expect(find.text('Umverteilung'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('werte-karte')));
+    await tester.pumpAndSettle();
+    expect(find.text('Umverteilung'), findsOneWidget);
+  });
+
+  testWidgets('changing the answers turns the picture back', (tester) async {
+    await pump(tester, (_) {}, initial: answered);
+    await toLastQuestion(tester);
+    await tester.tap(find.text('Fertig'));
+    await tester.pumpAndSettle();
+    expect(find.text('Umverteilung'), findsOneWidget);
+
+    await tester.tap(find.text('Antworten ändern'));
+    await tester.pumpAndSettle();
+    expect(find.text('Umverteilung'), findsNothing);
+    expect(find.text('Was passt eher zu dir?'), findsOneWidget);
+  });
+
+  testWidgets('with reduced motion the values show at once', (tester) async {
+    await pump(tester, (_) {}, initial: answered, reducedMotion: true);
+    await toLastQuestion(tester);
+    await tester.tap(find.text('Fertig'));
+    await tester.pump();
+
+    expect(find.text('Deine Werte'), findsOneWidget);
+    expect(find.text('Umverteilung'), findsOneWidget);
+    expect(tester.hasRunningAnimations, isFalse);
   });
 
   test('profiles saved with whole steps still load', () {
