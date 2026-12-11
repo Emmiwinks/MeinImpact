@@ -471,7 +471,7 @@ class _ValueProfileScreenState extends State<ValueProfileScreen>
                       const SizedBox(height: MiSpace.sm),
                       Text(
                         _turned
-                            ? 'Zum Verbergen tippen'
+                            ? 'Zum Drehen tippen'
                             : 'Aus deinen Antworten. Kein anderes sieht genau '
                                 'so aus.',
                         style: text.bodyMedium?.copyWith(
