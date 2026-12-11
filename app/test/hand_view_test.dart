@@ -408,6 +408,60 @@ void main() {
       );
     });
 
+    testWidgets('Neu mischen ranks with the profile as it is now',
+        (tester) async {
+      final miete = Opportunity.fromJson(const {
+        'id': 'miete',
+        'source_org': 'Stadt',
+        'source_url': 'https://example.org/miete',
+        'kind': 'petition',
+        'status': 'open',
+        'region': 'dresden',
+        'title': 'Frage miete?',
+        'summary': 'Zusammenfassung',
+        'affected_tags': ['Wohnen/Miete'],
+        'everyday_relevance': 2,
+        'accessibility': 2,
+        'first_seen_at': '2026-11-01T00:00:00Z',
+      });
+      final repository = _Repository([..._pool(11), miete]);
+      Future<void> pump(UserProfile profile) => tester.pumpWidget(
+            MaterialApp(
+              locale: const Locale('de'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: Scaffold(
+                body: AktionenTab(
+                  opportunityRepository: repository,
+                  profile: profile,
+                ),
+              ),
+            ),
+          );
+
+      await pump(const UserProfile());
+      await tester.pumpAndSettle();
+      final first = await _swipeThrough(tester, 5);
+      expect(first, isNot(contains('miete')));
+
+      // Learned without a profile edit: the hand on the table stays, the
+      // next deal uses it.
+      await pump(
+        UserProfile(
+          interests: InterestWeights(
+            weights: const {'Wohnen/Miete': 1.0},
+            asOf: DateTime.now(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(_fanAt('Ende deiner Hand'), findsOneWidget);
+
+      await tester.tap(findText('Neu mischen'));
+      await tester.pumpAndSettle();
+      expect(await _swipeThrough(tester, 5), contains('miete'));
+    });
+
     testWidgets('no Neu mischen when the hand holds every card',
         (tester) async {
       await tester.pumpWidget(_Tab(pool: _pool(3)));

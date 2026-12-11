@@ -53,7 +53,8 @@ typedef LetterOpener = Future<bool> Function(
 /// hand.
 ///
 /// Each app start (a new tab instance), each profile edit and "Neu mischen"
-/// deal a new hand: cards the user swiped past without doing anything with
+/// deal a new hand, ranked with the profile as it is then (learned
+/// interests included): cards the user swiped past without doing anything with
 /// them are marked ignored ([IgnoredCards]) and sit out, so the next ranks
 /// move up. Opening, starting, throwing away or picking a card from "Alle
 /// ansehen" counts as doing something and clears its mark. Coming back
@@ -196,10 +197,14 @@ class _AktionenTabState extends State<AktionenTab> with WidgetsBindingObserver {
     unawaited(_ignoredStore.save(current));
   }
 
+  // A new deal, so it also picks up what was learned since the last one.
   void _reshuffle() {
     final pool = _pool;
     if (pool == null) return;
-    setState(() => _newDeal(pool));
+    setState(() {
+      _newDeal(pool);
+      _future = Future.value(_rank(pool));
+    });
   }
 
   // Swiped past without doing anything with it.
