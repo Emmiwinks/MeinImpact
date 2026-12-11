@@ -9,6 +9,7 @@ import '../../app/theme/mi_theme.dart';
 import '../feed/domain/user_profile.dart';
 import '../feed/presentation/widgets/axis_track.dart';
 import '../feed/presentation/widgets/werte_bild.dart';
+import '../feed/presentation/widgets/werte_karte.dart';
 
 // The two statements of each question, in werteQuestionKeys order: the
 // left one pulls towards -2, the right one towards +2.
@@ -66,10 +67,17 @@ const _kDetent = 0.14;
 // How long dealing the next question card takes.
 const _kDeal = Duration(milliseconds: 460);
 
+// Once the framed picture has settled it rests a moment, then turns over
+// by itself to show the values on its back. The user watched it grow
+// while answering, so it needs no tap.
+const _kRest = Duration(milliseconds: 900);
+const _kTurn = Duration(milliseconds: 700);
+
 /// The values questionnaire. "Dein Bild" sits on top and builds with every
 /// answer; below it one question card at a time holds both statements side
 /// by side and, in the axis colour, a continuous slider between them. After
-/// the last question the picture is framed and revealed.
+/// the last question the picture is framed and revealed, then turns over to
+/// the values on its back. A tap turns it back and forth.
 class ValueProfileScreen extends StatefulWidget {
   const ValueProfileScreen({
     required this.onComplete,
@@ -94,7 +102,7 @@ class ValueProfileScreen extends StatefulWidget {
 }
 
 class _ValueProfileScreenState extends State<ValueProfileScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   int _step = 0;
   late final List<double?> _answers = [
     for (final key in werteQuestionKeys) widget.initial[key],
@@ -107,6 +115,11 @@ class _ValueProfileScreenState extends State<ValueProfileScreen>
     duration: const Duration(milliseconds: 1400),
   );
   bool _revealing = false;
+  // The rest between the settled reveal and the turn. A controller rather
+  // than a timer, so stopping it cancels the turn and tests can settle it.
+  late final _rest = AnimationController(vsync: this, duration: _kRest);
+  // The framed picture shows its back, the values.
+  bool _turned = false;
   // Which way the cards are dealt: on to the next question, or back.
   bool _forward = true;
 
@@ -118,6 +131,7 @@ class _ValueProfileScreenState extends State<ValueProfileScreen>
   @override
   void dispose() {
     _reveal.dispose();
+    _rest.dispose();
     super.dispose();
   }
 
@@ -154,18 +168,35 @@ class _ValueProfileScreenState extends State<ValueProfileScreen>
     setState(() => _revealing = true);
     if (MiMotion.reduced(context)) {
       _reveal.value = 1;
+      setState(() => _turned = true);
       return;
     }
-    _reveal.forward(from: 0);
+    // Each future completes only if its animation runs to the end, not
+    // when going back stops it.
+    _reveal.forward(from: 0).then((_) {
+      if (!mounted) return;
+      _rest.forward(from: 0).then((_) {
+        if (mounted && _revealing) setState(() => _turned = true);
+      });
+    });
     // A soft knock when the frame closes around the picture.
     Timer(const Duration(milliseconds: 900), () {
       if (mounted && _revealing) HapticFeedback.lightImpact();
     });
   }
 
+  // Tapping the framed picture turns it over, and cancels the turn it was
+  // about to make by itself.
+  void _turn() {
+    _rest.stop();
+    setState(() => _turned = !_turned);
+  }
+
   void _change() {
+    _rest.stop();
     setState(() {
       _revealing = false;
+      _turned = false;
       _forward = false;
       _step = 0;
     });
@@ -174,6 +205,23 @@ class _ValueProfileScreenState extends State<ValueProfileScreen>
     } else {
       _reveal.reverse();
     }
+  }
+
+  // One value per axis for the back of the picture, derived like the
+  // profile's.
+  List<double> get _values {
+    final p = UserProfile(
+      werte: {
+        for (var i = 0; i < werteQuestionKeys.length; i++)
+          if (_answers[i] != null) werteQuestionKeys[i]: _answers[i]!,
+      },
+    );
+    return [
+      p.axisEqualityMarkets,
+      p.axisNationGlobe,
+      p.axisLibertyAuthority,
+      p.axisTraditionProgress,
+    ];
   }
 
   void _done() {
@@ -187,7 +235,11 @@ class _ValueProfileScreenState extends State<ValueProfileScreen>
   // before it leaves the questionnaire.
   void _back() {
     if (_revealing) {
-      setState(() => _revealing = false);
+      _rest.stop();
+      setState(() {
+        _revealing = false;
+        _turned = false;
+      });
       if (MiMotion.reduced(context)) {
         _reveal.value = 0;
       } else {
@@ -350,15 +402,39 @@ class _ValueProfileScreenState extends State<ValueProfileScreen>
           width: outer,
           height: outer,
           child: Semantics(
-            image: true,
-            label: 'Dein Bild, entsteht aus deinen Antworten',
-            excludeSemantics: true,
-            child: WerteBildRahmen(
-              t: frame,
-              child: WerteBild(
-                answers: _answers,
-                active: _revealing ? null : _step,
-                edge: frame < 1 ? colors.keyline : null,
+            button: r == 1,
+            hint: r < 1
+                ? null
+                : _turned
+                    ? 'Tippen, um das Bild zu zeigen'
+                    : 'Tippen, um deine Werte anzuzeigen',
+            child: GestureDetector(
+              key: const ValueKey('werte-karte'),
+              onTap: r == 1 ? _turn : null,
+              child: WerteKarte(
+                turned: _turned,
+                duration: _kTurn,
+                front: Semantics(
+                  image: true,
+                  label: 'Dein Bild, entsteht aus deinen Antworten',
+                  excludeSemantics: true,
+                  child: WerteBildRahmen(
+                    t: frame,
+                    child: WerteBild(
+                      answers: _answers,
+                      active: _revealing ? null : _step,
+                      edge: frame < 1 ? colors.keyline : null,
+                    ),
+                  ),
+                ),
+                back: WerteBildRahmen(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: MiSpace.sm,
+                    ),
+                    child: Center(child: WerteSkalen(values: _values)),
+                  ),
+                ),
               ),
             ),
           ),
@@ -372,23 +448,39 @@ class _ValueProfileScreenState extends State<ValueProfileScreen>
               opacity: titleIn,
               child: Transform.translate(
                 offset: Offset(0, 12 * (1 - titleIn)),
-                child: Column(
-                  children: [
-                    Text(
-                      'Dein Bild',
-                      style: text.headlineMedium,
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: MiSpace.sm),
-                    Text(
-                      'Aus deinen Antworten. Kein anderes sieht genau so '
-                      'aus.',
-                      style: text.bodyMedium?.copyWith(
-                        color: colors.onTableMuted,
+                // The words follow the face that is up: the old ones fade
+                // out before the new ones fade in, so they never overlap.
+                child: AnimatedSwitcher(
+                  duration: MiMotion.reduced(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 400),
+                  switchInCurve: const Interval(0.5, 1),
+                  switchOutCurve: const Interval(0.5, 1),
+                  layoutBuilder: (current, previous) => Stack(
+                    alignment: Alignment.topCenter,
+                    children: [...previous, if (current != null) current],
+                  ),
+                  child: Column(
+                    key: ValueKey(_turned),
+                    children: [
+                      Text(
+                        _turned ? 'Deine Werte' : 'Dein Bild',
+                        style: text.headlineMedium,
+                        textAlign: TextAlign.center,
                       ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
+                      const SizedBox(height: MiSpace.sm),
+                      Text(
+                        _turned
+                            ? 'Zum Drehen tippen'
+                            : 'Aus deinen Antworten. Kein anderes sieht genau '
+                                'so aus.',
+                        style: text.bodyMedium?.copyWith(
+                          color: colors.onTableMuted,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

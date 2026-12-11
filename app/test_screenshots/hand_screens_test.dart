@@ -573,22 +573,37 @@ void main() {
         },
       ),
     );
-    testWidgets(
-      'picture revealed, ${brightness.name}',
-      (t) => screen(
-        t,
-        'phone-werte-bild-${brightness.name}',
-        ValueProfileScreen(onComplete: (_) {}, initial: someAnswers),
-        brightness: brightness,
-        act: (t) async {
-          for (var i = 0; i < 7; i++) {
-            await t.tap(find.text('Weiter'));
-            await t.pumpAndSettle();
-          }
-          await t.tap(find.text('Fertig'));
-        },
-      ),
-    );
+    // The reveal: framed and settled, turning over, and on its back.
+    for (final (stage, after) in [
+      ('front', const Duration(milliseconds: 1800)),
+      ('mid', const Duration(milliseconds: 1400 + 900 + 150)),
+      ('back', null),
+    ]) {
+      testWidgets(
+        'picture revealed, $stage, ${brightness.name}',
+        (t) => screen(
+          t,
+          'phone-werte-reveal-$stage-${brightness.name}',
+          ValueProfileScreen(onComplete: (_) {}, initial: someAnswers),
+          brightness: brightness,
+          settle: after == null,
+          act: (t) async {
+            for (var i = 0; i < 7; i++) {
+              await t.tap(find.text('Weiter'));
+              await t.pumpAndSettle();
+            }
+            await t.tap(find.text('Fertig'));
+            if (after != null) {
+              await t.pump();
+              // In steps, so each animation's end starts the next.
+              for (var ms = 0; ms < after.inMilliseconds; ms += 10) {
+                await t.pump(const Duration(milliseconds: 10));
+              }
+            }
+          },
+        ),
+      );
+    }
     RucksackScreen rucksack() => RucksackScreen(
           werte: someAnswers,
           onComplete: (_) {},
