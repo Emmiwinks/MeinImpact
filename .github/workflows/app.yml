@@ -155,6 +155,9 @@ jobs:
           releaseFiles: app/build/app/outputs/bundle/release/app-release.aab
           track: internal
           status: completed
+          # Shown to testers under "Neuerungen" in Play; at most 500
+          # characters per file. Rewrite it before each release to main.
+          whatsNewDirectory: app/distribution/whatsnew
 
   web:
     name: Build web app
