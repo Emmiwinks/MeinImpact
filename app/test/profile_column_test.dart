@@ -40,6 +40,32 @@ void main() {
     expect(find.text('Neu malen'), findsOneWidget);
   });
 
+  testWidgets('a symbol on the back explains its axis, the card stays turned',
+      (tester) async {
+    await _pump(
+      tester,
+      const UserProfile(
+        werte: {'wirtschaft_gleichheit': -2, 'wirtschaft_staat': -1},
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('wertebild')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('werte-achse-0')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('werte-erklaerung-0')), findsOneWidget);
+    expect(find.text('Du stehst klar bei „Umverteilung“'), findsOneWidget);
+    expect(
+      find.textContaining('dass Wohlstand gleichmäßiger verteilt wird'),
+      findsOneWidget,
+    );
+
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('Zum Verbergen tippen'), findsOneWidget);
+  });
+
   testWidgets('unlike the reveal, the profile card waits for a tap',
       (tester) async {
     await _pump(

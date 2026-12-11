@@ -661,7 +661,9 @@ class _WertebildCardState extends State<_WertebildCard> {
                     child: WerteBild(answers: widget.answers),
                   ),
                   back: _Face(
-                    padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
+                    // Four 48dp rows fill the height; the symbols' 48dp
+                    // slots reach close to the left edge.
+                    padding: const EdgeInsets.fromLTRB(4, 9, 18, 9),
                     child: WerteSkalen(values: widget.values),
                   ),
                 ),
