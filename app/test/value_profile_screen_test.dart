@@ -194,6 +194,25 @@ void main() {
     expect(find.text('Umverteilung'), findsOneWidget);
   });
 
+  testWidgets('on the back, a symbol explains its axis', (tester) async {
+    await pump(tester, (_) {}, initial: answered);
+    await toLastQuestion(tester);
+    await tester.tap(find.text('Fertig'));
+    await tester.pumpAndSettle();
+
+    // Wandel: 0.5 and 0.75, leaning towards Verändern.
+    await tester.tap(find.byKey(const ValueKey('werte-achse-3')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('werte-erklaerung-3')), findsOneWidget);
+    expect(find.text('Du stehst eher bei „Verändern“'), findsOneWidget);
+    expect(find.textContaining('offen für Veränderung'), findsOneWidget);
+
+    // Closing it leaves the values up.
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('Deine Werte'), findsOneWidget);
+  });
+
   testWidgets('changing the answers turns the picture back', (tester) async {
     await pump(tester, (_) {}, initial: answered);
     await toLastQuestion(tester);

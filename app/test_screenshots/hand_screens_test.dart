@@ -604,6 +604,25 @@ void main() {
         ),
       );
     }
+    // On its back, one axis symbol tapped: the explanation in a sheet.
+    testWidgets(
+      'picture revealed, axis explained, ${brightness.name}',
+      (t) => screen(
+        t,
+        'phone-werte-reveal-achse-${brightness.name}',
+        ValueProfileScreen(onComplete: (_) {}, initial: someAnswers),
+        brightness: brightness,
+        act: (t) async {
+          for (var i = 0; i < 7; i++) {
+            await t.tap(find.text('Weiter'));
+            await t.pumpAndSettle();
+          }
+          await t.tap(find.text('Fertig'));
+          await t.pumpAndSettle();
+          await t.tap(find.byKey(const ValueKey('werte-achse-3')));
+        },
+      ),
+    );
     RucksackScreen rucksack() => RucksackScreen(
           werte: someAnswers,
           onComplete: (_) {},
@@ -944,6 +963,22 @@ void main() {
           await t.tap(find.text('Mein Profil'));
           await t.pumpAndSettle();
           await t.tap(find.byKey(const ValueKey('wertebild')));
+        },
+      ),
+    );
+    testWidgets(
+      'profile, axis explained, ${brightness.name}',
+      (t) => shoot(
+        t,
+        'phone-profile-achse-${brightness.name}',
+        brightness: brightness,
+        profile: _pitchProfile,
+        act: (t) async {
+          await t.tap(find.text('Mein Profil'));
+          await t.pumpAndSettle();
+          await t.tap(find.byKey(const ValueKey('wertebild')));
+          await t.pumpAndSettle();
+          await t.tap(find.byKey(const ValueKey('werte-achse-0')));
         },
       ),
     );

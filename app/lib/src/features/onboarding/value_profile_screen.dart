@@ -429,9 +429,8 @@ class _ValueProfileScreenState extends State<ValueProfileScreen>
                 ),
                 back: WerteBildRahmen(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: MiSpace.sm,
-                    ),
+                    // The symbols' 48dp slots start at the mat's edge.
+                    padding: const EdgeInsets.only(right: MiSpace.sm),
                     child: Center(child: WerteSkalen(values: _values)),
                   ),
                 ),
