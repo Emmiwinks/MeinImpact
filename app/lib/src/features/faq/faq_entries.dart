@@ -73,7 +73,7 @@ const kFaqEntries = [
         'Was länger her ist, verliert an Gewicht: Nach einem Monat zählt es '
         'nur noch halb. Damit sich die Karten nicht unter deinem Finger '
         'verschieben, wirkt das Gelernte erst, wenn die Hand neu gegeben '
-        'wird, etwa beim nächsten Öffnen der App.\n\n'
+        'wird, etwa beim nächsten Öffnen der App oder mit „Neu mischen“.\n\n'
         'Sobald die App etwas gelernt hat, ist jede fünfte Karte ein Thema, zu '
         'dem sie noch nichts über dich weiß. So siehst du nicht nur '
         'Bekanntes.',
@@ -86,10 +86,11 @@ const kFaqEntries = [
   ),
   FaqEntry(
     'Warum sehe ich oft dieselben Karten?',
-    'Die Reihenfolge ergibt sich aus deinen Angaben und den offenen '
-        'Aktionen. Solange sich daran wenig ändert, kommt fast dieselbe Hand '
-        'heraus. Spielst du eine Karte oder legst du sie weg, rückt die '
-        'nächste nach.\n\n'
+    'Karten, an denen du vorbeigewischt hast, ohne etwas mit ihnen zu tun, '
+        'legt die App beim nächsten Öffnen erst einmal zur Seite. Dann kommen '
+        'die nächsten. Mit „Neu mischen“ auf der letzten Karte geht das '
+        'sofort. Nach 30 Tagen oder wenn du deine Angaben änderst, kommen sie '
+        'wieder.\n\n'
         'Unter „Alle … ansehen“ findest du jederzeit alle offenen Aktionen und '
         'kannst jede in deine Hand holen.',
   ),
