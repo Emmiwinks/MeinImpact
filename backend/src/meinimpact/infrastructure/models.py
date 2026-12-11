@@ -96,6 +96,12 @@ class OpportunityRecord(Base):
     news_checked_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Council decisions: when OParl was last read for the outcome
+    # (CouncilStepRecord), and the signed decision's file once there is one
+    council_checked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    council_decision_url: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # Enrichment (all null/empty until enriched)
     enrichment_input_hash: Mapped[str | None] = mapped_column(
@@ -209,6 +215,35 @@ class SupportSnapshotRecord(Base):
         DateTime(timezone=True), nullable=False
     )
     support_count: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class CouncilStepRecord(Base):
+    """One meeting of a body on a tracked council decision (OParl), with its
+    result once there is one. Rewritten on every read of the paper."""
+
+    __tablename__ = "opportunity_council_steps"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "opportunity_id", "agenda_item_url", name="uq_council_step_agenda_item"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        BigInteger, Identity(), primary_key=True, autoincrement=True
+    )
+    opportunity_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("opportunities.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    agenda_item_url: Mapped[str] = mapped_column(Text, nullable=False)
+    meeting_on: Mapped[date] = mapped_column(Date, nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    deciding: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    # As OParl says it ("Zustimmung", "Vertagung" ...); NULL until then
+    result: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class OpportunityNewsRecord(Base):

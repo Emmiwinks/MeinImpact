@@ -1,3 +1,5 @@
+import 'impact_status.dart';
+
 /// What Mein Impact found about one tracked opportunity: news articles and
 /// statements, judged relevant on the server.
 class ImpactNewsItem {
@@ -37,26 +39,32 @@ class ImpactNewsItem {
   bool get isStatement => kind == 'statement';
 }
 
-/// One searched opportunity. Empty [items]: searched, nothing found yet.
+/// One tracked opportunity: its news, and where it stands. Null
+/// [checkedAt]: not searched for news yet. Empty [items]: nothing found.
 class ImpactNewsEntry {
-  const ImpactNewsEntry({required this.checkedAt, this.items = const []});
+  const ImpactNewsEntry({this.checkedAt, this.items = const [], this.status});
 
   factory ImpactNewsEntry.fromJson(Map<String, Object?> json) {
+    final checkedAt = json['checked_at'] as String?;
     return ImpactNewsEntry(
-      checkedAt: DateTime.parse(json['checked_at'] as String),
+      checkedAt: checkedAt != null ? DateTime.parse(checkedAt) : null,
       items: [
         for (final item in json['items'] as List<Object?>? ?? const [])
           if (item is Map<String, Object?>) ImpactNewsItem.fromJson(item),
       ],
+      status: ImpactStatus.fromJson(json),
     );
   }
 
-  final DateTime checkedAt;
+  final DateTime? checkedAt;
   final List<ImpactNewsItem> items;
+  // Null from a server before #31.
+  final ImpactStatus? status;
 }
 
-/// The news on every tracked opportunity, for everyone. The app picks its
-/// own actions from it, so the server never learns which ones they are.
+/// The news and status of every tracked opportunity, for everyone. The
+/// app picks its own actions from it, so the server never learns which
+/// ones they are.
 class ImpactNewsFeed {
   const ImpactNewsFeed([this.entries = const {}]);
 
@@ -68,7 +76,8 @@ class ImpactNewsFeed {
     });
   }
 
-  // By opportunity id. Missing: not searched yet.
+  // By opportunity id. Missing: not tracked on the server (the mark was
+  // lost), or a server before #31 that had not searched it yet.
   final Map<String, ImpactNewsEntry> entries;
 
   ImpactNewsEntry? operator [](String opportunityId) => entries[opportunityId];

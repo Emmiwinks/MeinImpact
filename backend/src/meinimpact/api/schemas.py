@@ -388,15 +388,33 @@ class ImpactNewsItemResponse(BaseModel):
     published_on: date | None
 
 
+class CouncilStatusResponse(BaseModel):
+    """The deciding body's vote."""
+
+    # Its latest meeting on the paper took place
+    met: bool
+    # That meeting's result as OParl says it ("Zustimmung", "Vertagung" ...)
+    result: str | None
+    # The signed decision (PDF), once filed
+    decision_url: str | None
+
+
 class ImpactNewsEntryResponse(BaseModel):
     opportunity_id: UUID
-    checked_at: datetime
-    # Empty: searched, nothing found ("Noch keine Berichte")
+    # None: not searched for news yet
+    checked_at: datetime | None
+    # Empty: nothing found, or not searched yet
     items: list[ImpactNewsItemResponse]
+    # Where the action stands (#31)
+    ended: bool = False
+    support_count: int | None = None
+    support_goal: int | None = None
+    # Council decisions only
+    council: CouncilStatusResponse | None = None
 
 
 class ImpactNewsFeedResponse(BaseModel):
-    """News for every tracked opportunity searched so far.
+    """News and status for every tracked opportunity.
 
     One feed for everyone: the app picks its own actions on the device, so
     no request names an action the caller did.

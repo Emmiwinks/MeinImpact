@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     impact_news_daily_budget_eur: float = 1.0
     # Search an opportunity again at most this often
     impact_news_recheck_days: int = 7
+    # Read a tracked council decision's outcome from OParl at most this
+    # often (services/impact_status.py), in the same loop as the news
+    impact_status_recheck_hours: int = 20
     # Prices looked up 2026-11-11 in USD, counted 1:1 as EUR (overstates a
     # little, the safe side for a budget). Tavily pay-as-you-go, basic
     # search = 1 credit; Mistral Medium 3.5 per million tokens.

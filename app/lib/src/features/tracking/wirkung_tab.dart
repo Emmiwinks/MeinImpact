@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -8,24 +10,31 @@ import '../feed/presentation/hand/hand_view.dart';
 import '../feed/presentation/hand/topic_art.dart';
 import '../feed/presentation/widgets/ai_mark.dart';
 import '../notifications/notification_widgets.dart';
+import '../feed/domain/opportunity.dart';
+import '../feed/presentation/hand/action_card.dart' show thousands;
 import 'data/starred_actions_store.dart';
+import 'data/tracked_resend_store.dart';
 import 'domain/action_log.dart';
 import 'domain/impact_news.dart';
+import 'domain/impact_status.dart';
 
 /// Opens a done action's page or a news article in the app's own browser;
 /// replaceable in tests.
 typedef PageOpener = Future<void> Function(BuildContext context, Uri url);
 
 /// "Wirkung" tab: the pile of played cards. Every action the user marked
-/// done, newest first, each with what Mein Impact found about it. The whole
-/// news feed is fetched and matched here on the device, so the server never
-/// learns which actions these are. Pull down to reload.
+/// done, newest first, each with where it stands (running or ended, the
+/// signatures, the council's vote) and what Mein Impact found about it.
+/// The whole feed is fetched and matched here on the device, so the server
+/// never learns which actions these are. Pull down to reload.
 class WirkungTab extends StatefulWidget {
   const WirkungTab({
     required this.opportunityRepository,
     this.doneActions = const [],
     this.openPage = ActionBrowserScreen.openPage,
     this.starredStore = const StarredActionsStore(),
+    this.resendStore = const TrackedResendStore(),
+    this.now = DateTime.now,
     super.key,
   });
 
@@ -34,6 +43,8 @@ class WirkungTab extends StatefulWidget {
   final List<ActionLogEntry> doneActions;
   final PageOpener openPage;
   final StarredActionsStore starredStore;
+  final TrackedResendStore resendStore;
+  final DateTime Function() now;
 
   @override
   State<WirkungTab> createState() => _WirkungTabState();
@@ -61,6 +72,7 @@ class _WirkungTabState extends State<WirkungTab> {
         _loading = false;
         _failed = false;
       });
+      await _resendMissingMarks(feed);
     } catch (_) {
       // The actions still show; only their news is missing.
       if (!mounted) return;
@@ -68,6 +80,27 @@ class _WirkungTabState extends State<WirkungTab> {
         _loading = false;
         _failed = true;
       });
+    }
+  }
+
+  /// The feed lists every action someone marked done. One of the user's
+  /// that is missing lost its mark offline: it is sent once more, so Mein
+  /// Impact follows it. Only its id, as on "Fertig".
+  Future<void> _resendMissingMarks(ImpactNewsFeed feed) async {
+    final missing = {
+      for (final action in widget.doneActions)
+        if (feed[action.opportunityId] == null) action.opportunityId,
+    };
+    if (missing.isEmpty) return;
+    final resent = await widget.resendStore.load();
+    final due = missing.difference(resent);
+    if (due.isEmpty) return;
+    await widget.resendStore.save({...resent, ...due});
+    for (final id in due) {
+      // Best effort, like the first mark.
+      unawaited(
+        widget.opportunityRepository.markTracked(id).catchError((Object _) {}),
+      );
     }
   }
 
@@ -101,6 +134,8 @@ class _WirkungTabState extends State<WirkungTab> {
 
     final colors = context.mi;
     final feed = _feed ?? const ImpactNewsFeed();
+    final now = widget.now();
+    final today = DateTime(now.year, now.month, now.day);
     final withNews = actions.where((a) {
       final items = feed[a.opportunityId]?.items ?? const [];
       return items.any((i) => !i.isBackground);
@@ -121,6 +156,7 @@ class _WirkungTabState extends State<WirkungTab> {
             _ActionRow(
               action: action,
               news: feed[action.opportunityId],
+              today: today,
               loading: _loading,
               failed: _failed,
               starred: _starred.contains(action.opportunityId),
@@ -164,9 +200,7 @@ class _Header extends StatelessWidget {
                   withNewsCount == 0
                       ? 'Noch keine Berichte dazu'
                       : '$withNewsCount davon mit Berichten',
-                  style: text.bodyLarge?.copyWith(
-                    color: colors.onTableMuted,
-                  ),
+                  style: text.bodyLarge?.copyWith(color: colors.onTableMuted),
                 ),
               ],
             ),
@@ -265,6 +299,7 @@ class _ActionRow extends StatefulWidget {
   const _ActionRow({
     required this.action,
     required this.news,
+    required this.today,
     required this.loading,
     required this.failed,
     required this.starred,
@@ -273,8 +308,9 @@ class _ActionRow extends StatefulWidget {
   });
 
   final ActionLogEntry action;
-  // Null: not searched yet (or the feed did not load).
+  // Null: not in the feed (or the feed did not load).
   final ImpactNewsEntry? news;
+  final DateTime today;
   final bool loading;
   final bool failed;
   final bool starred;
@@ -368,6 +404,13 @@ class _ActionRowState extends State<_ActionRow> {
               ),
             ],
           ),
+          if (!widget.loading)
+            _StatusBlock(
+              action: action,
+              status: widget.news?.status,
+              today: widget.today,
+              onOpen: _openUrl,
+            ),
           if (news.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(
@@ -387,7 +430,8 @@ class _ActionRowState extends State<_ActionRow> {
   List<Widget> _newsSection(BuildContext context) {
     final colors = context.mi;
     final news = widget.news;
-    if (news == null) {
+    final checkedAt = news?.checkedAt;
+    if (news == null || checkedAt == null) {
       if (widget.loading) {
         return [
           Semantics(
@@ -405,10 +449,7 @@ class _ActionRowState extends State<_ActionRow> {
       }
       if (widget.failed) return const [];
       return const [
-        _Note(
-          icon: Icons.search,
-          text: 'Wir suchen bald nach Berichten dazu.',
-        ),
+        _Note(icon: Icons.search, text: 'Wir suchen bald nach Berichten dazu.'),
       ];
     }
     if (news.items.isEmpty) {
@@ -416,7 +457,7 @@ class _ActionRowState extends State<_ActionRow> {
         _Note(
           icon: Icons.schedule,
           text: 'Noch keine Berichte gefunden (zuletzt gesucht am '
-              '${_formatDate(news.checkedAt.toLocal())}). '
+              '${_formatDate(checkedAt.toLocal())}). '
               'Wir schauen regelmäßig wieder nach.',
         ),
       ];
@@ -521,10 +562,9 @@ class _Note extends StatelessWidget {
         Expanded(
           child: Text(
             text,
-            style: Theme.of(context)
-                .textTheme
-                .bodyMedium
-                ?.copyWith(color: colors.onTableMuted),
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: colors.onTableMuted),
           ),
         ),
       ],
@@ -626,27 +666,145 @@ class _NewsTile extends StatelessWidget {
   }
 }
 
-/// What kind of report this is, as an outlined pill like the card back's
-/// fact chips: information, not a colour-coded verdict.
+/// What kind of report this is, or a council's vote, as an outlined pill
+/// like the card back's fact chips: information, not a colour-coded
+/// verdict. With [onTap] it opens a document.
 class _KindChip extends StatelessWidget {
-  const _KindChip(this.label);
+  const _KindChip(this.label, {this.onTap});
 
   final String label;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.mi;
-    return Container(
+    final style = Theme.of(context).textTheme.labelMedium;
+    final chip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(MiRadius.chip),
         border: Border.all(color: colors.onTableMuted),
       ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelMedium,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(child: Text(label, style: style)),
+          if (this.onTap != null) ...[
+            const SizedBox(width: MiSpace.xs),
+            Icon(Icons.open_in_new, size: 14, color: style?.color),
+          ],
+        ],
       ),
     );
+    final onTap = this.onTap;
+    if (onTap == null) return chip;
+    return Semantics(
+      button: true,
+      onTapHint: 'Beschluss öffnen',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(MiRadius.chip),
+        onTap: onTap,
+        // A 48dp tall target around the small pill.
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: chip,
+        ),
+      ),
+    );
+  }
+}
+
+/// Where the action stands, under its title, as one status: "Läuft" or
+/// "Beendet" with a petition's signatures, or for a council vote one chip.
+/// Without a status from the server (feed failed, mark lost) the saved
+/// deadline still tells running from ended.
+class _StatusBlock extends StatelessWidget {
+  const _StatusBlock({
+    required this.action,
+    required this.status,
+    required this.today,
+    required this.onOpen,
+  });
+
+  final ActionLogEntry action;
+  final ImpactStatus? status;
+  final DateTime today;
+  final Future<void> Function(String url) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final row =
+        action.kind == OpportunityKind.decision ? _vote() : _state(context);
+    if (row == null) return const SizedBox.shrink();
+    // A tappable chip brings its own room around it for the finger.
+    final tappable = status?.council?.decisionUrl != null;
+    return Padding(
+      // In line with the title, right of the thumbnail.
+      padding: EdgeInsets.only(
+        left: 56 + MiSpace.base,
+        top: tappable ? 0 : MiSpace.md,
+        right: MiSpace.lg - MiSpace.sm,
+      ),
+      child: Align(alignment: Alignment.centerLeft, child: row),
+    );
+  }
+
+  bool? get _passed {
+    final closesOn = action.closesOn;
+    if (closesOn == null) return null;
+    return DateTime(closesOn.year, closesOn.month, closesOn.day)
+        .isBefore(today);
+  }
+
+  Widget? _state(BuildContext context) {
+    final status = this.status;
+    // Nothing known: no guess.
+    final ended = status?.ended ?? _passed;
+    if (ended == null) return null;
+    final count = status?.supportCount;
+    final text = [
+      ended ? 'Beendet' : 'Läuft',
+      if (count != null) '${thousands(count)} Unterschriften',
+      if (status?.quorumReached ?? false) 'Quorum erreicht',
+    ].join(' · ');
+    final colors = context.mi;
+    final dot = ended ? colors.onTableMuted : colors.topics[1];
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          // On the first line when the text wraps.
+          padding: const EdgeInsets.only(top: 6),
+          child: Container(
+            width: 9,
+            height: 9,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: ended ? null : dot,
+              border: Border.all(color: dot, width: 1.6),
+            ),
+          ),
+        ),
+        const SizedBox(width: MiSpace.sm),
+        Expanded(
+          child: Text(text, style: Theme.of(context).textTheme.labelLarge),
+        ),
+      ],
+    );
+  }
+
+  Widget? _vote() {
+    final vote = status?.council;
+    final passed = _passed;
+    final label = vote?.label ??
+        switch (passed) {
+          null => null,
+          true => 'Ergebnis folgt',
+          false => 'Abstimmung steht an',
+        };
+    if (label == null) return null;
+    final url = vote?.decisionUrl;
+    return _KindChip(label, onTap: url != null ? () => onOpen(url) : null);
   }
 }
 

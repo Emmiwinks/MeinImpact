@@ -36,6 +36,7 @@ from meinimpact.infrastructure.impact.news_ladder import (
 from meinimpact.infrastructure.impact.postgres_news_repository import (
     PostgresImpactNewsRepository,
 )
+from meinimpact.services.impact_status import run_configured_status_round
 
 logger = logging.getLogger(__name__)
 
@@ -191,8 +192,19 @@ async def run_configured_news_round(
 async def run_news_scheduler(
     settings: Settings, database: Database, check_every: timedelta
 ) -> None:
-    """Runs a news round every `check_every` forever; cancel to stop."""
+    """Runs a news round every `check_every` forever; cancel to stop.
+    Each round first reads the outcome of tracked council decisions
+    (`services/impact_status`), which costs nothing but time."""
     while True:
+        try:
+            status = await run_configured_status_round(
+                database,
+                recheck_after=timedelta(hours=settings.impact_status_recheck_hours),
+            )
+            if status.read:
+                logger.info("Mein Impact status round: %s", status)
+        except Exception:  # OParl or the DB failing must not end the loop
+            logger.exception("Mein Impact status round failed")
         try:
             summary = await run_configured_news_round(settings, database)
             if summary is not None and summary.searched:
