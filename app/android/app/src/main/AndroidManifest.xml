@@ -9,6 +9,10 @@
          tap of the microphone only. No Bluetooth permissions: headsets are
          not needed for this. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- RECORD_AUDIO alone makes Play require a microphone and drops devices
+         without one (19 in the 2026-12-11 release). Dictation hides itself
+         where recognition is not available. -->
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>
     <!-- allowBackup off: the profile and the action log (political
          participation) stay on this device only, never in a cloud backup;
          Keystore-encrypted values could not be read after a restore
