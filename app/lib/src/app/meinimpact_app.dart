@@ -7,6 +7,7 @@ import 'package:meinimpact/l10n/app_localizations.dart';
 import '../core/profile/user_profile_store.dart';
 import '../core/usage/usage.dart';
 import '../features/feed/data/dismissed_cards_store.dart';
+import '../features/feed/data/ignored_cards.dart';
 import '../features/feed/domain/home_location.dart';
 import '../features/feed/domain/interest_config.dart';
 import '../features/feed/domain/interest_weights.dart';
@@ -42,6 +43,7 @@ class MeinImpactApp extends StatefulWidget {
         _actionLogStore = null,
         _initialActionLog = const ActionLog(),
         _dismissedStore = null,
+        _ignoredStore = null,
         _initialDismissed = const {},
         _appearanceStore = null,
         _initialThemeMode = ThemeMode.system;
@@ -52,6 +54,7 @@ class MeinImpactApp extends StatefulWidget {
     required UserProfileStore profileStore,
     required ActionLogStore actionLogStore,
     DismissedCardsStore? dismissedStore,
+    IgnoredCardsStore? ignoredStore,
     UserProfile? initialProfile,
     ActionLog initialActionLog = const ActionLog(),
     Set<String> initialDismissed = const {},
@@ -66,6 +69,7 @@ class MeinImpactApp extends StatefulWidget {
         _actionLogStore = actionLogStore,
         _initialActionLog = initialActionLog,
         _dismissedStore = dismissedStore,
+        _ignoredStore = ignoredStore,
         _initialDismissed = initialDismissed,
         _appearanceStore = appearanceStore,
         _initialThemeMode = initialThemeMode;
@@ -77,6 +81,7 @@ class MeinImpactApp extends StatefulWidget {
   final ActionLogStore? _actionLogStore;
   final ActionLog _initialActionLog;
   final DismissedCardsStore? _dismissedStore;
+  final IgnoredCardsStore? _ignoredStore;
   final Set<String> _initialDismissed;
   final AppearanceStore? _appearanceStore;
   final ThemeMode _initialThemeMode;
@@ -523,6 +528,7 @@ class _MeinImpactAppState extends State<MeinImpactApp>
         themeMode: _themeMode,
         onThemeModeChanged: _onThemeModeChanged,
         interestConfig: widget._interestConfig,
+        ignoredStore: widget._ignoredStore,
       );
     }
 
