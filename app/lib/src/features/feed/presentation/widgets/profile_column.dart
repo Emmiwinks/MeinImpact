@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../app/theme/mi_theme.dart';
+import '../../../faq/faq_section.dart';
 import '../../../notifications/notifications.dart';
 import '../../../onboarding/rucksack/rucksack_bag.dart';
 import '../../../onboarding/stadthaushalt/stadthaushalt.dart';
@@ -147,6 +148,12 @@ class ProfileColumn extends StatelessWidget {
           thumb: Icon(_AppearanceChoice.iconFor(themeMode)),
           onTap: () => _showAppearance(context, onChanged),
         ),
+      _ProfileRow(
+        key: const ValueKey('row-faq'),
+        title: 'Fragen und Antworten',
+        thumb: const Icon(Icons.help_outline_rounded),
+        onTap: () => _showTableSheet(context, const FaqSection()),
+      ),
       if (onFeedback case final onFeedback?)
         _ProfileRow(
           key: const ValueKey('row-feedback'),
