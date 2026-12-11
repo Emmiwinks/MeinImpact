@@ -29,6 +29,45 @@ def test_parse_mistral_sse_line_ignores_missing_content() -> None:
     assert parse_mistral_sse_line("data: " + json.dumps(payload)) is None
 
 
+def test_parse_mistral_sse_line_keeps_text_after_thinking() -> None:
+    # mistral-large-latest reasons first; the chunk where thinking ends
+    # carries the letter's first words as a list part (#49).
+    payload: dict[str, object] = {
+        "choices": [
+            {
+                "delta": {
+                    "content": [
+                        {
+                            "type": "thinking",
+                            "thinking": [{"type": "text", "text": "I'll write."}],
+                        },
+                        {"type": "text", "text": "Sehr geehrte"},
+                    ]
+                }
+            }
+        ]
+    }
+    assert parse_mistral_sse_line("data: " + json.dumps(payload)) == "Sehr geehrte"
+
+
+def test_parse_mistral_sse_line_drops_thinking_only_chunks() -> None:
+    payload: dict[str, object] = {
+        "choices": [
+            {
+                "delta": {
+                    "content": [
+                        {
+                            "type": "thinking",
+                            "thinking": [{"type": "text", "text": "The user"}],
+                        }
+                    ]
+                }
+            }
+        ]
+    }
+    assert parse_mistral_sse_line("data: " + json.dumps(payload)) is None
+
+
 @pytest.mark.asyncio
 async def test_mistral_text_generator_streams_deltas(
     monkeypatch: pytest.MonkeyPatch,

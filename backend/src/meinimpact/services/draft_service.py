@@ -22,9 +22,13 @@ geht“ steht.
 {stance}
 
 Regeln:
-- 120-200 Wörter, Beginn mit „Sehr geehrte Damen und Herren,“.
+- Beginn mit „Sehr geehrte Damen und Herren,“. Der Text zwischen Anrede \
+und Gruß hat mindestens 120 und höchstens 200 Wörter; kürzer ist zu kurz.
 - {request}
 - Eine Haltung vom ersten bis zum letzten Satz.
+- Argumente nur aus „Argumente dafür“, „Argumente dagegen“ und ihrem \
+Anliegen. Keine eigenen, auch keine allgemeinen wie Klimaschutz, \
+Verkehrswende oder Wirtschaftsstandort.
 - So scharf wie die Person, aber gegen die Entscheidung gerichtet, nie \
 gegen Menschen: keine Beleidigungen, Drohungen, abwertenden Etiketten und \
 keine Unterstellung von Unfähigkeit oder Motiven. Aus „Die Idioten im Rat \
@@ -32,6 +36,8 @@ haben keine Ahnung“ wird harte, sachliche Kritik an der Vorlage.
 - Erfinde nichts. Über die Person steht nur, was sie selbst schreibt, ohne \
 Ausschmückung; über die Vorlage nur, was oben steht, ohne weitere Zahlen \
 und ohne Übertreibung.
+- Nichts darüber, wo die Person wohnt oder woher sie schreibt, außer sie \
+schreibt es selbst.
 - Kein Geschlecht der Person (keine Selbstbezeichnung wie „als \
 Anwohnerin“), keine Parteien.
 - Persönlich, nicht wie ein Formbrief.
@@ -86,7 +92,10 @@ nehmen. Dann gilt: {tone}\
 
 _NOTES_WITHOUT_CHIP = """\
 Nehmen ihre Worte keine Seite, ergreif auch du keine; eine Schilderung der \
-eigenen Lage ist noch keine Seite.\
+eigenen Lage ist noch keine Seite. Wer etwa täglich dort entlangfährt, ist \
+damit weder dafür noch dagegen. Dann: erklär, warum die \
+Entscheidung sie betrifft, nenne beide Seiten gleich ausführlich und bitte \
+um sorgfältige Abwägung.\
 """
 
 _REQUEST_NEUTRAL = "Bitte um eine kurze Rückmeldung, wie das Gremium abstimmen will."

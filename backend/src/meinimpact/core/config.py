@@ -29,8 +29,7 @@ class Settings(BaseSettings):
     mistral_api_key: str | None = None
     # Letter drafts (#23/#24): mistral-small let the stance chip outvote the
     # user's words and invented personal details; medium follows the
-    # prompt (samples, 2026-12-09). Replaces the old MEINIMPACT_MISTRAL_MODEL,
-    # which deployments still pin to small and is now ignored.
+    # prompt (samples, 2026-12-09).
     mistral_letter_model: str = "mistral-medium-latest"
     # Listing enrichment needs reliable multi-constraint structured output,
     # which mistral-small did not deliver in calibration.

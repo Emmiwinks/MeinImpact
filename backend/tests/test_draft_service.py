@@ -127,6 +127,7 @@ def test_a_mere_situation_is_not_a_side() -> None:
 
     assert "Nehmen ihre Worte keine Seite, ergreif auch du keine" in prompt
     assert "Schilderung der eigenen Lage ist noch keine Seite" in prompt
+    assert "nenne beide Seiten gleich ausführlich" in prompt
     assert "angetippt" not in prompt
     assert "Hat der Brief eine Seite" in prompt
 
@@ -164,6 +165,9 @@ def test_every_prompt_keeps_the_civility_and_fact_rules(
     assert "Erfinde nichts" in prompt
     assert "ohne weitere Zahlen" in prompt
     assert "kein Name, kein Platzhalter" in prompt
+    assert "mindestens 120 und höchstens 200 Wörter" in prompt
+    assert "Keine eigenen, auch keine allgemeinen" in prompt
+    assert "Nichts darüber, wo die Person wohnt" in prompt
 
 
 async def test_draft_service_passes_the_stance_into_the_prompt() -> None:
