@@ -12,7 +12,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from meinimpact.api.dependencies import get_impact_news_repository
+from meinimpact.api.dependencies import (
+    get_impact_news_repository,
+    get_impact_status_repository,
+)
 from meinimpact.core.config import Settings
 from meinimpact.infrastructure.impact.news_ladder import BACKGROUND, EXACT, SearchHit
 from meinimpact.infrastructure.impact.postgres_news_repository import (
@@ -70,7 +73,7 @@ def _search() -> MeteredSearch:
         title="mdr",
         url="https://www.mdr.de/x",
         content="Die Pavillons",
-        published_date="Fri, 04 Sep 2026 15:04:45 GMT",
+        published_date="Mon, 07 Jan 2030 15:04:45 GMT",
     )
     return MeteredSearch({QUERIES[EXACT]: [hit]})
 
@@ -181,8 +184,9 @@ async def test_a_failed_search_is_paid_given_back_and_ends_the_round(
 
 
 def test_worst_case_search_with_the_configured_prices() -> None:
-    # 3 credits at 0.008 + 4 calls of 4000 prompt and 1200 answer tokens
-    assert PRICES.worst_case_search == Decimal("0.084")
+    # 4 credits at 0.008 (outcome + 3 rungs) + 5 calls of 4000 prompt and
+    # 1200 answer tokens
+    assert PRICES.worst_case_search == Decimal("0.107")
 
 
 # ── Feed endpoint ─────────────────────────────────────────────────────────────
@@ -214,6 +218,19 @@ class FakeNewsRepository:
         }
 
 
+class NoStatusRepository:
+    async def feed(self, today: date) -> dict[uuid.UUID, object]:
+        return {}
+
+
+_NO_STATUS = {
+    "ended": False,
+    "support_count": None,
+    "support_goal": None,
+    "council": None,
+}
+
+
 def _auth(client: TestClient) -> Mapping[str, str]:
     response = client.post(
         "/v1/auth/anonymous-session",
@@ -225,6 +242,7 @@ def _auth(client: TestClient) -> Mapping[str, str]:
 def test_news_feed_serves_what_the_app_shows_for_every_searched_action() -> None:
     app = create_app(Settings(jwt_secret="test-secret"))
     app.dependency_overrides[get_impact_news_repository] = FakeNewsRepository
+    app.dependency_overrides[get_impact_status_repository] = NoStatusRepository
     client = TestClient(app)
 
     response = client.get("/v1/opportunities/news", headers=_auth(client))
@@ -239,17 +257,20 @@ def test_news_feed_serves_what_the_app_shows_for_every_searched_action() -> None
                     {
                         "level": "exact",
                         "kind": "news",
+                        "role": None,
                         "title": "sache",
                         "url": "https://news.example/sache",
                         "snippet": "Auszug",
                         "published_on": "2026-09-04",
                     }
                 ],
+                **_NO_STATUS,
             },
             {
                 "opportunity_id": str(_NOTHING),
                 "checked_at": "2030-01-15T09:00:00Z",
                 "items": [],
+                **_NO_STATUS,
             },
         ]
     }

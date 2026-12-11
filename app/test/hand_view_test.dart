@@ -7,6 +7,7 @@ import 'package:meinimpact/src/app/main_tab_screen.dart';
 import 'package:meinimpact/src/app/theme/mi_theme.dart';
 import 'package:meinimpact/src/core/feedback/beta_feedback.dart';
 import 'package:meinimpact/src/features/feed/data/hand_hints.dart';
+import 'package:meinimpact/src/features/feed/data/ignored_cards.dart';
 import 'package:meinimpact/src/features/feed/data/opportunity_relevance_ranker.dart';
 import 'package:meinimpact/src/features/feed/domain/interest_weights.dart';
 import 'package:meinimpact/src/features/feed/domain/letter_recipients.dart';
@@ -17,9 +18,11 @@ import 'package:meinimpact/src/features/feed/domain/topic_tags.g.dart';
 import 'package:meinimpact/src/features/feed/domain/user_profile.dart';
 import 'package:meinimpact/src/features/feed/presentation/aktionen_tab.dart';
 import 'package:meinimpact/src/features/feed/presentation/hand/action_card.dart';
+import 'package:meinimpact/src/features/feed/presentation/hand/hand_view.dart';
 import 'package:meinimpact/src/features/feed/presentation/hand/topic_art.dart';
 import 'package:meinimpact/src/features/tracking/domain/action_log.dart';
 import 'package:meinimpact/src/features/tracking/domain/impact_news.dart';
+import 'package:meinimpact/src/features/feed/domain/letter_stance.dart';
 
 import 'support/text_finder.dart';
 
@@ -359,6 +362,117 @@ void main() {
       expect(_fanAt('Karte 1 von 5'), findsOneWidget);
     });
 
+    testWidgets('Neu mischen deals the next cards and marks the seen ones',
+        (tester) async {
+      final store = InMemoryIgnoredCardsStore();
+      await tester.pumpWidget(_Tab(pool: _pool(12), ignoredStore: store));
+      await tester.pumpAndSettle();
+
+      final first = await _swipeThrough(tester, 5);
+      expect(_fanAt('Ende deiner Hand'), findsOneWidget);
+      expect(store.cards.marks.keys, unorderedEquals(first));
+
+      await tester.tap(findText('Neu mischen'));
+      await tester.pumpAndSettle();
+
+      expect(_fanAt('Karte 1 von 5'), findsOneWidget);
+      final second = await _swipeThrough(tester, 5);
+      expect(second.toSet().intersection(first.toSet()), isEmpty);
+      // Everything is still one tap away.
+      expect(findText('Alle 12 ansehen'), findsOneWidget);
+    });
+
+    testWidgets('the next app start skips ignored cards, not touched ones',
+        (tester) async {
+      final store = InMemoryIgnoredCardsStore();
+      await tester.pumpWidget(_Tab(pool: _pool(12), ignoredStore: store));
+      await tester.pumpAndSettle();
+
+      // Turned over: that counts as doing something with it.
+      final touched = _front(tester);
+      await tester.tap(findText('Frage $touched?'));
+      await tester.pumpAndSettle();
+      final first = await _swipeThrough(tester, 5);
+      expect(store.cards.marks.keys, isNot(contains(touched)));
+
+      // A fresh tab instance, as after closing and reopening the app.
+      await tester.pumpWidget(
+        _Tab(key: UniqueKey(), pool: _pool(12), ignoredStore: store),
+      );
+      await tester.pumpAndSettle();
+
+      final next = await _swipeThrough(tester, 5);
+      expect(next.first, touched);
+      expect(
+        next.skip(1).toSet().intersection(first.toSet()),
+        isEmpty,
+      );
+    });
+
+    testWidgets('Neu mischen ranks with the profile as it is now',
+        (tester) async {
+      final miete = Opportunity.fromJson(const {
+        'id': 'miete',
+        'source_org': 'Stadt',
+        'source_url': 'https://example.org/miete',
+        'kind': 'petition',
+        'status': 'open',
+        'region': 'dresden',
+        'title': 'Frage miete?',
+        'summary': 'Zusammenfassung',
+        'affected_tags': ['Wohnen/Miete'],
+        'everyday_relevance': 2,
+        'accessibility': 2,
+        'first_seen_at': '2026-11-01T00:00:00Z',
+      });
+      final repository = _Repository([..._pool(11), miete]);
+      Future<void> pump(UserProfile profile) => tester.pumpWidget(
+            MaterialApp(
+              locale: const Locale('de'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: Scaffold(
+                body: AktionenTab(
+                  opportunityRepository: repository,
+                  profile: profile,
+                ),
+              ),
+            ),
+          );
+
+      await pump(const UserProfile());
+      await tester.pumpAndSettle();
+      final first = await _swipeThrough(tester, 5);
+      expect(first, isNot(contains('miete')));
+
+      // Learned without a profile edit: the hand on the table stays, the
+      // next deal uses it.
+      await pump(
+        UserProfile(
+          interests: InterestWeights(
+            weights: const {'Wohnen/Miete': 1.0},
+            asOf: DateTime.now(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(_fanAt('Ende deiner Hand'), findsOneWidget);
+
+      await tester.tap(findText('Neu mischen'));
+      await tester.pumpAndSettle();
+      expect(await _swipeThrough(tester, 5), contains('miete'));
+    });
+
+    testWidgets('no Neu mischen when the hand holds every card',
+        (tester) async {
+      await tester.pumpWidget(_Tab(pool: _pool(3)));
+      await tester.pumpAndSettle();
+
+      await _swipeThrough(tester, 3);
+      expect(_fanAt('Ende deiner Hand'), findsOneWidget);
+      expect(findText('Neu mischen'), findsNothing);
+    });
+
     testWidgets('a hand holding everything says there is no more', (
       tester,
     ) async {
@@ -426,6 +540,26 @@ void main() {
       await tester.pump();
       expect(findText('Antwort 1'), findsNothing);
       expect(tab.played, ['1']);
+    });
+
+    testWidgets('a tap on the back turns the card to its front, no X', (
+      tester,
+    ) async {
+      final tab = _Tab(pool: _pool(2));
+      await tester.pumpWidget(tab);
+      await tester.pumpAndSettle();
+
+      await tester.tap(findText('Frage 1?'));
+      await tester.pumpAndSettle();
+      expect(findText('Antwort 1'), findsOneWidget);
+      expect(find.byIcon(Icons.close_rounded), findsNothing);
+
+      await tester.tap(findText('Antwort 1'));
+      await tester.pumpAndSettle();
+      expect(findText('Antwort 1'), findsNothing);
+      expect(findText('Frage 1?'), findsOneWidget);
+      expect(_fanAt('Karte 1 von 2'), findsOneWidget);
+      expect(tab.dismissed, isEmpty);
     });
 
     testWidgets('a card turned over shows both sides of the argument', (
@@ -516,10 +650,66 @@ void main() {
       expect(_fanAt('Karte 1 von 2'), findsOneWidget);
     });
 
-    testWidgets('while loading, the deck lies face down', (tester) async {
-      await tester.pumpWidget(_Tab(pool: _pool(1), slow: true));
+    testWidgets('while loading, the deck is shuffled face down', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _Tab(pool: _pool(1), loadTime: const Duration(seconds: 2)),
+      );
       await tester.pump();
       expect(findText('Deine Karten werden gemischt …'), findsOneWidget);
+      expect(tester.hasRunningAnimations, isTrue);
+      // The cards move: the stack looks different a moment later.
+      List<Matrix4> cards() => [
+            for (final t in tester.widgetList<Transform>(
+              find.descendant(
+                of: find.byType(HandLoading),
+                matching: find.byType(Transform),
+              ),
+            ))
+              t.transform,
+          ];
+      final before = cards();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(cards(), isNot(equals(before)));
+      await tester.pumpAndSettle();
+      expect(find.byType(HandLoading), findsNothing);
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('a slow load says so', (tester) async {
+      await tester.pumpWidget(
+        _Tab(pool: _pool(1), loadTime: const Duration(seconds: 20)),
+      );
+      await tester.pump();
+      await tester.pump(kHandSlowAfter - const Duration(milliseconds: 100));
+      expect(findText('Das dauert gerade etwas länger …'), findsNothing);
+      await tester.pump(const Duration(milliseconds: 100));
+      // The new line fades in over the old one.
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(MiMotion.settle);
+      }
+      expect(findText('Das dauert gerade etwas länger …'), findsOneWidget);
+      expect(findText('Deine Karten werden gemischt …'), findsNothing);
+      await tester.pump(const Duration(seconds: 20));
+      await tester.pumpAndSettle();
+      expect(find.byType(HandLoading), findsNothing);
+    });
+
+    testWidgets('with animations off, the deck lies still while loading', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _Tab(
+          pool: _pool(1),
+          loadTime: const Duration(seconds: 2),
+          disableAnimations: true,
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(HandLoading), findsOneWidget);
+      expect(tester.hasRunningAnimations, isFalse);
+      await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
     });
   });
@@ -917,6 +1107,24 @@ void main() {
   });
 }
 
+String _front(WidgetTester tester) => tester
+    .widgetList<ActionCard>(find.byType(ActionCard))
+    .firstWhere((c) => c.isFront)
+    .ranked
+    .opportunity
+    .id;
+
+// Swipes through the whole hand to the closing card; the fronts on the way.
+Future<List<String>> _swipeThrough(WidgetTester tester, int cards) async {
+  final fronts = <String>[];
+  for (var i = 0; i < cards; i++) {
+    fronts.add(_front(tester));
+    await tester.flingFrom(const Offset(400, 300), const Offset(-250, 0), 900);
+    await tester.pumpAndSettle();
+  }
+  return fronts;
+}
+
 // The fan's own node; its children's words follow the label.
 Finder _fanAt(String label) => find.bySemanticsLabel(RegExp('^$label'));
 
@@ -990,14 +1198,18 @@ class _Tab extends StatefulWidget {
   _Tab({
     required this.pool,
     this.done = false,
-    this.slow = false,
+    this.loadTime = Duration.zero,
     this.disableAnimations = false,
+    this.ignoredStore,
+    super.key,
   });
 
   final List<Opportunity> pool;
   final bool done;
-  final bool slow;
+  // How long the pool takes to arrive.
+  final Duration loadTime;
   final bool disableAnimations;
+  final IgnoredCardsStore? ignoredStore;
   final played = <String>[];
   final dismissed = <String>{};
   final signals = <(List<String>, InterestSignal)>[];
@@ -1007,7 +1219,7 @@ class _Tab extends StatefulWidget {
 }
 
 class _TabState extends State<_Tab> {
-  late final _repository = _Repository(widget.pool, slow: widget.slow);
+  late final _repository = _Repository(widget.pool, loadTime: widget.loadTime);
   final _doneIds = <String>{};
 
   @override
@@ -1036,6 +1248,7 @@ class _TabState extends State<_Tab> {
           onDismissed: (ids) => setState(() => widget.dismissed.addAll(ids)),
           onInterestSignal: (tags, signal) =>
               widget.signals.add((tags, signal)),
+          ignoredStore: widget.ignoredStore,
         ),
       ),
     );
@@ -1043,16 +1256,16 @@ class _TabState extends State<_Tab> {
 }
 
 class _Repository implements OpportunityRepository {
-  _Repository(this.items, {this.slow = false});
+  _Repository(this.items, {this.loadTime = Duration.zero});
 
   final List<Opportunity> items;
-  final bool slow;
+  final Duration loadTime;
   int fetches = 0;
 
   @override
   Future<List<Opportunity>> pool({String? kreis}) async {
     fetches++;
-    if (slow) await Future<void>.delayed(const Duration(milliseconds: 50));
+    if (loadTime > Duration.zero) await Future<void>.delayed(loadTime);
     return items;
   }
 
@@ -1060,7 +1273,11 @@ class _Repository implements OpportunityRepository {
   Future<PlzLookup?> locate(String plz) async => null;
 
   @override
-  Stream<String> streamLetter(String opportunityId, {String? notes}) =>
+  Stream<String> streamLetter(
+    String opportunityId, {
+    String? notes,
+    LetterStance stance = LetterStance.open,
+  }) =>
       const Stream.empty();
 
   @override

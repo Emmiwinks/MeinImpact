@@ -1,6 +1,7 @@
 // Renders the redesigned screens with the real fonts at phone size and
 // writes PNGs to ../.impeccable/review/ for the design review. Not part of
 // the normal suite: run with `flutter test test_screenshots`.
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -26,9 +27,11 @@ import 'package:meinimpact/src/features/onboarding/rucksack/rucksack_screen.dart
 import 'package:meinimpact/src/features/onboarding/value_profile_screen.dart';
 import 'package:meinimpact/src/features/tracking/domain/action_log.dart';
 import 'package:meinimpact/src/features/tracking/domain/impact_news.dart';
+import 'package:meinimpact/src/features/tracking/domain/impact_status.dart';
 import 'package:meinimpact/src/features/tracking/domain/progress.dart';
 import 'package:meinimpact/src/features/tracking/progress_widgets.dart';
 import 'package:meinimpact/src/features/tracking/streak_flame.dart';
+import 'package:meinimpact/src/features/feed/domain/letter_stance.dart';
 
 const _out = '../.impeccable/review';
 final _boundary = GlobalKey();
@@ -50,10 +53,15 @@ void main() {
       lebenslagen: {'eltern', 'oepnv', 'mieter'},
     ),
     List<ActionLogEntry> doneActions = const [],
+    // Non-empty once the user threw a card away, which ends the throw hint.
+    Set<String> dismissedIds = const {},
     ImpactNewsFeed news = const ImpactNewsFeed(),
     Future<void> Function(WidgetTester tester)? act,
     // False to catch a motion midway: [act] then pumps itself.
     bool settle = true,
+    // The pool never arrives: the hand stays loading.
+    bool loading = false,
+    String out = _out,
   }) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3;
@@ -76,11 +84,17 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           theme: miTheme(Brightness.light),
+          darkTheme: miTheme(Brightness.dark),
           home: MainTabScreen(
-            opportunityRepository: _Pool(pool ?? _opportunities(), news),
+            opportunityRepository: _Pool(
+              pool ?? _opportunities(),
+              news,
+              loading,
+            ),
             profile: profile,
             doneActions: doneActions,
             doneIds: ActionLog(doneActions).doneIds,
+            dismissedIds: dismissedIds,
             onActionDone: (_, __) {},
           ),
         ),
@@ -102,14 +116,31 @@ void main() {
           as RenderRepaintBoundary;
       final image = await boundary.toImage(pixelRatio: pixelRatio);
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      final file = File('$_out/$name.png');
+      final file = File('$out/$name.png');
       await file.parent.create(recursive: true);
       await file.writeAsBytes(bytes!.buffer.asUint8List());
     });
+    // Still loading: away with the shuffle and its timer.
+    if (loading) await tester.pumpWidget(const SizedBox());
     debugDisableShadows = true;
   }
 
   testWidgets('hand, dark', (t) => shoot(t, 'phone-hand-dark'));
+  // The shuffle while the pool loads, caught mid-swing.
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'loading, ${brightness.name}',
+      (t) => shoot(
+        t,
+        'phone-loading-${brightness.name}',
+        brightness: brightness,
+        loading: true,
+        settle: false,
+        out: 'build/review',
+        act: (t) => t.pump(const Duration(milliseconds: 330)),
+      ),
+    );
+  }
   testWidgets(
     'hand, light',
     (t) => shoot(t, 'phone-hand-light', brightness: Brightness.light),
@@ -144,6 +175,37 @@ void main() {
       ),
     );
   }
+  // Where tracked actions stand (#31): one action per state.
+  for (final (name, actions) in _statusStates()) {
+    testWidgets(
+      'impact status $name, dark',
+      (t) => shoot(
+        t,
+        'phone-impact-status-$name-dark',
+        doneActions: [for (final (entry, _) in actions) entry],
+        news: ImpactNewsFeed({
+          for (final (entry, news) in actions) entry.opportunityId: news,
+        }),
+        act: (t) => t.tap(find.text('Mein Impact')),
+      ),
+    );
+  }
+  testWidgets(
+    'impact status overview, light',
+    (t) => shoot(
+      t,
+      'phone-impact-status-overview-light',
+      brightness: Brightness.light,
+      doneActions: [
+        for (final (_, actions) in _statusStates()) actions.single.$1,
+      ],
+      news: ImpactNewsFeed({
+        for (final (_, actions) in _statusStates())
+          actions.single.$1.opportunityId: actions.single.$2,
+      }),
+      act: (t) => t.tap(find.text('Mein Impact')),
+    ),
+  );
   testWidgets(
     'longest title, dark',
     (t) => shoot(
@@ -375,6 +437,8 @@ void main() {
     (t) => shoot(
       t,
       'phone-all-dark',
+      // The throw hint stands in for the "Alle ansehen" link.
+      dismissedIds: const {'thrown-earlier'},
       act: (t) => t.tap(find.text('Alle 7 ansehen')),
     ),
   );
@@ -384,6 +448,7 @@ void main() {
       t,
       'phone-all-light',
       brightness: Brightness.light,
+      dismissedIds: const {'thrown-earlier'},
       act: (t) => t.tap(find.text('Alle 7 ansehen')),
     ),
   );
@@ -508,11 +573,43 @@ void main() {
         },
       ),
     );
+    // The reveal: framed and settled, turning over, and on its back.
+    for (final (stage, after) in [
+      ('front', const Duration(milliseconds: 1800)),
+      ('mid', const Duration(milliseconds: 1400 + 900 + 150)),
+      ('back', null),
+    ]) {
+      testWidgets(
+        'picture revealed, $stage, ${brightness.name}',
+        (t) => screen(
+          t,
+          'phone-werte-reveal-$stage-${brightness.name}',
+          ValueProfileScreen(onComplete: (_) {}, initial: someAnswers),
+          brightness: brightness,
+          settle: after == null,
+          act: (t) async {
+            for (var i = 0; i < 7; i++) {
+              await t.tap(find.text('Weiter'));
+              await t.pumpAndSettle();
+            }
+            await t.tap(find.text('Fertig'));
+            if (after != null) {
+              await t.pump();
+              // In steps, so each animation's end starts the next.
+              for (var ms = 0; ms < after.inMilliseconds; ms += 10) {
+                await t.pump(const Duration(milliseconds: 10));
+              }
+            }
+          },
+        ),
+      );
+    }
+    // On its back, one axis symbol tapped: the explanation in a sheet.
     testWidgets(
-      'picture revealed, ${brightness.name}',
+      'picture revealed, axis explained, ${brightness.name}',
       (t) => screen(
         t,
-        'phone-werte-bild-${brightness.name}',
+        'phone-werte-reveal-achse-${brightness.name}',
         ValueProfileScreen(onComplete: (_) {}, initial: someAnswers),
         brightness: brightness,
         act: (t) async {
@@ -521,6 +618,8 @@ void main() {
             await t.pumpAndSettle();
           }
           await t.tap(find.text('Fertig'));
+          await t.pumpAndSettle();
+          await t.tap(find.byKey(const ValueKey('werte-achse-3')));
         },
       ),
     );
@@ -868,6 +967,22 @@ void main() {
       ),
     );
     testWidgets(
+      'profile, axis explained, ${brightness.name}',
+      (t) => shoot(
+        t,
+        'phone-profile-achse-${brightness.name}',
+        brightness: brightness,
+        profile: _pitchProfile,
+        act: (t) async {
+          await t.tap(find.text('Mein Profil'));
+          await t.pumpAndSettle();
+          await t.tap(find.byKey(const ValueKey('wertebild')));
+          await t.pumpAndSettle();
+          await t.tap(find.byKey(const ValueKey('werte-achse-0')));
+        },
+      ),
+    );
+    testWidgets(
       'profile, lower half, ${brightness.name}',
       (t) => shoot(
         t,
@@ -954,6 +1069,123 @@ List<ActionLogEntry> _pitchDone() => [
         affectedTags: const ['Umwelt/Natur', 'Mobilität/Verkehr'],
       ),
     ];
+
+/// One done action per Mein Impact state, with what the feed says on it.
+List<(String, List<(ActionLogEntry, ImpactNewsEntry)>)> _statusStates() {
+  ActionLogEntry petition(String id, String title) => ActionLogEntry(
+        opportunityId: id,
+        doneAt: _in(-20),
+        via: ActionVia.inAppBrowser,
+        title: title,
+        kind: OpportunityKind.petition,
+        sourceOrg: 'openPetition',
+        sourceUrl: 'https://www.openpetition.de/petition/online/$id',
+        affectedTags: const ['Bildung/Schule'],
+      );
+  ActionLogEntry vote(String id, String title) => ActionLogEntry(
+        opportunityId: id,
+        doneAt: _in(-20),
+        via: ActionVia.letter,
+        title: title,
+        kind: OpportunityKind.decision,
+        sourceOrg: 'Ratsinformationssystem Dresden',
+        sourceUrl: 'https://ratsinfo.dresden.de/vo0050.asp?__kvonr=$id',
+        affectedTags: const ['Umwelt/Natur'],
+      );
+  ImpactNewsEntry status(ImpactStatus status) =>
+      ImpactNewsEntry(checkedAt: _in(-1), status: status);
+
+  return [
+    (
+      'petition-running',
+      [
+        (
+          petition('skatehalle', 'Soll die Neustadt eine Skatehalle bekommen?'),
+          status(
+            const ImpactStatus(
+              ended: false,
+              supportCount: 1234,
+              supportGoal: 2500,
+            ),
+          ),
+        ),
+      ],
+    ),
+    (
+      'petition-ended-quorum',
+      [
+        (
+          petition(
+            'schulweg',
+            'Soll der Schulweg an der Bautzner sicherer werden?',
+          ),
+          status(
+            const ImpactStatus(
+              ended: true,
+              supportCount: 5120,
+              supportGoal: 5000,
+            ),
+          ),
+        ),
+      ],
+    ),
+    (
+      'vote-upcoming',
+      [
+        (
+          vote('31000', 'Soll Dresden die Parkgebühren erhöhen?'),
+          status(
+            const ImpactStatus(ended: false, council: CouncilVote(met: false)),
+          ),
+        ),
+      ],
+    ),
+    (
+      'vote-held-no-result',
+      [
+        (
+          vote('31001', 'Soll das Zschonergrundbad weiter Geld bekommen?'),
+          status(
+            const ImpactStatus(ended: false, council: CouncilVote(met: true)),
+          ),
+        ),
+      ],
+    ),
+    (
+      'vote-result',
+      [
+        (
+          vote('30602', 'Sollen elf städtische Kitas schließen?'),
+          status(
+            const ImpactStatus(
+              ended: true,
+              council: CouncilVote(
+                met: true,
+                result: 'Zustimmung mit Änderung',
+                decisionUrl: 'https://oparl.dresden.de/bodies/0001/'
+                    'downloadfiles/a/00924566.pdf',
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+    (
+      'vote-postponed',
+      [
+        (
+          vote('30796', 'Keine Windräder in der Dresdner Heide?'),
+          status(
+            const ImpactStatus(
+              ended: false,
+              council: CouncilVote(met: true, result: 'Vertagung'),
+            ),
+          ),
+        ),
+      ],
+    ),
+  ];
+}
 
 ImpactNewsFeed _pitchNews() => ImpactNewsFeed({
       'emissionshandel': ImpactNewsEntry(
@@ -1410,19 +1642,30 @@ Opportunity _o(
     );
 
 class _Pool implements OpportunityRepository {
-  _Pool(this.items, [this.news = const ImpactNewsFeed()]);
+  _Pool(
+    this.items, [
+    this.news = const ImpactNewsFeed(),
+    this.loading = false,
+  ]);
 
   final List<Opportunity> items;
   final ImpactNewsFeed news;
+  // Never arrives.
+  final bool loading;
 
   @override
-  Future<List<Opportunity>> pool({String? kreis}) async => items;
+  Future<List<Opportunity>> pool({String? kreis}) =>
+      loading ? Completer<List<Opportunity>>().future : Future.value(items);
 
   @override
   Future<PlzLookup?> locate(String plz) async => null;
 
   @override
-  Stream<String> streamLetter(String opportunityId, {String? notes}) =>
+  Stream<String> streamLetter(
+    String opportunityId, {
+    String? notes,
+    LetterStance stance = LetterStance.open,
+  }) =>
       Stream.fromIterable([
         'Sehr geehrte Damen und Herren,\n\n',
         'am Ärztehaus in Gruna parken viele, die nicht weit laufen können, '

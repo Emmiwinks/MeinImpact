@@ -360,27 +360,19 @@ class _CardBack extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // No close button: like the front, the whole back turns on a tap,
+          // and an X read as the only way back (#19).
           Container(
             color: look.face(colors),
-            padding: const EdgeInsets.only(left: MiSpace.lg - 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    bundle?.header ??
-                        '${opportunity.kind.label} · ${opportunity.sourceOrg}',
-                    style: text.labelMedium?.copyWith(color: colors.onCard),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                IconButton(
-                  onPressed: onTurn,
-                  tooltip: 'Karte umdrehen',
-                  color: colors.onCard,
-                  icon: const Icon(Icons.close_rounded),
-                ),
-              ],
+            constraints: const BoxConstraints(minHeight: 48),
+            alignment: Alignment.centerLeft,
+            padding: const EdgeInsets.symmetric(horizontal: MiSpace.lg - 4),
+            child: Text(
+              bundle?.header ??
+                  '${opportunity.kind.label} · ${opportunity.sourceOrg}',
+              style: text.labelMedium?.copyWith(color: colors.onCard),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
           Expanded(

@@ -17,6 +17,7 @@ dependencies:
   flutter_svg: ^2.5.0
   http: ^1.2.2
   intl: any
+  speech_to_text: ^7.5.0
   timezone: ^0.11.2
   url_launcher: ^6.3.0
   webview_flutter: ^4.14.1

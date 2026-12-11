@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meinimpact/src/app/theme/mi_theme.dart';
+import 'package:meinimpact/src/features/faq/faq_entries.dart';
 import 'package:meinimpact/src/features/feed/domain/interest_weights.dart';
+import 'package:meinimpact/src/features/feed/domain/topic_tags.g.dart';
 import 'package:meinimpact/src/features/feed/domain/user_profile.dart';
 import 'package:meinimpact/src/features/feed/presentation/widgets/profile_column.dart';
 
@@ -36,6 +38,62 @@ void main() {
       expect(find.text(pole), findsOneWidget);
     }
     expect(find.text('Neu malen'), findsOneWidget);
+  });
+
+  testWidgets('a symbol on the back explains its axis, the card stays turned',
+      (tester) async {
+    await _pump(
+      tester,
+      const UserProfile(
+        werte: {'wirtschaft_gleichheit': -2, 'wirtschaft_staat': -1},
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('wertebild')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('werte-achse-0')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('werte-erklaerung-0')), findsOneWidget);
+    expect(find.text('Du stehst klar bei „Umverteilung“'), findsOneWidget);
+    expect(
+      find.textContaining('dass Wohlstand gleichmäßiger verteilt wird'),
+      findsOneWidget,
+    );
+
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('Zum Verbergen tippen'), findsOneWidget);
+  });
+
+  testWidgets('unlike the reveal, the profile card waits for a tap',
+      (tester) async {
+    await _pump(
+      tester,
+      const UserProfile(werte: {'wirtschaft_gleichheit': -2}),
+    );
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Zum Anzeigen tippen'), findsOneWidget);
+    expect(find.text('Umverteilung'), findsNothing);
+  });
+
+  testWidgets('the FAQ row opens the questions, and answers expand',
+      (tester) async {
+    await _pump(tester, const UserProfile());
+
+    await tester.ensureVisible(find.byKey(const ValueKey('row-faq')));
+    await tester.tap(find.byKey(const ValueKey('row-faq')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Fragen und Antworten'), findsWidgets);
+    expect(find.text(kFaqEntries.first.question), findsOneWidget);
+    expect(find.text(kFaqEntries.first.answer), findsNothing);
+
+    await tester.tap(find.text(kFaqEntries.first.question));
+    await tester.pumpAndSettle();
+    expect(find.text(kFaqEntries.first.answer), findsOneWidget);
   });
 
   testWidgets('without answers it says so', (tester) async {
@@ -153,6 +211,113 @@ void main() {
     // The sheet closes, so the app turns all at once.
     expect(find.byKey(const ValueKey('appearance-choice')), findsNothing);
   });
+
+  // A tall 20:9 phone (1080 x 2400) with the system navigation bar drawn
+  // over the app (edge-to-edge), at large font sizes.
+  group('on a tall phone with large text', () {
+    for (final scale in [1.5, 2.0]) {
+      testWidgets('"Deine Themen" scrolls clear of the navigation bar, $scale',
+          (tester) async {
+        await _pumpTall(
+          tester,
+          scale,
+          UserProfile(
+            interests: InterestWeights(
+              weights: {for (final tag in kTopicTags) tag: 0.5},
+              asOf: DateTime.now(),
+            ),
+          ),
+        );
+
+        await tester.tap(find.byKey(const ValueKey('row-themen')));
+        await tester.pumpAndSettle();
+
+        await _expectLastClears(
+          tester,
+          find.byKey(ValueKey('topic-${kTopicTags.last}')),
+        );
+      });
+
+      testWidgets(
+          '"Hell oder dunkel" scrolls clear of the navigation bar, '
+          '$scale', (tester) async {
+        await _pumpTall(
+          tester,
+          scale,
+          const UserProfile(),
+          onThemeModeChanged: (_) {},
+        );
+
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('row-darstellung')),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(find.byKey(const ValueKey('row-darstellung')));
+        await tester.pumpAndSettle();
+
+        await _expectLastClears(
+          tester,
+          find.byKey(const ValueKey('appearance-choice')),
+        );
+      });
+    }
+  });
+}
+
+const _ratio = 2.625;
+const _bottomInset = 48.0;
+
+Future<void> _pumpTall(
+  WidgetTester tester,
+  double scale,
+  UserProfile profile, {
+  ValueChanged<ThemeMode>? onThemeModeChanged,
+}) async {
+  const inset =
+      FakeViewPadding(top: 24 * _ratio, bottom: _bottomInset * _ratio);
+  tester.view.physicalSize = const Size(1080, 2400);
+  tester.view.devicePixelRatio = _ratio;
+  tester.view.padding = inset;
+  tester.view.viewPadding = inset;
+  tester.platformDispatcher.textScaleFactorTestValue = scale;
+  addTearDown(tester.view.reset);
+  addTearDown(tester.platformDispatcher.clearAllTestValues);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: miTheme(Brightness.dark),
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: ProfileColumn(
+            profile: profile,
+            onEdit: () {},
+            onLebenslagenChanged: (_) {},
+            onInterestsChanged: (_) {},
+            onThemeModeChanged: onThemeModeChanged,
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+/// Scrolls the open sheet to its end and checks that nothing overflowed and
+/// [last] lies wholly above the navigation bar.
+Future<void> _expectLastClears(WidgetTester tester, Finder last) async {
+  final sheetScroll = find.descendant(
+    of: find.byType(BottomSheet),
+    matching: find.byType(Scrollable),
+  );
+  await tester.drag(sheetScroll.first, const Offset(0, -3000));
+  await tester.pumpAndSettle();
+
+  expect(tester.takeException(), isNull);
+  expect(last, findsOneWidget);
+  final height = tester.view.physicalSize.height / _ratio;
+  final rect = tester.getRect(last);
+  expect(rect.top, greaterThanOrEqualTo(0));
+  expect(rect.bottom, lessThanOrEqualTo(height - _bottomInset));
 }
 
 Future<void> _pump(

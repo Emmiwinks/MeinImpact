@@ -27,10 +27,12 @@ class Settings(BaseSettings):
     jwt_audience: str = "meinimpact-app"
     access_token_minutes: int = 15
     mistral_api_key: str | None = None
-    mistral_model: str = "mistral-small-latest"
+    # Letter drafts (#23/#24): mistral-small let the stance chip outvote the
+    # user's words and invented personal details; medium follows the
+    # prompt (samples, 2026-12-09).
+    mistral_letter_model: str = "mistral-medium-latest"
     # Listing enrichment needs reliable multi-constraint structured output,
-    # which mistral-small did not deliver in calibration. Separate from
-    # mistral_model, which stays small/cheap for letter-draft generation.
+    # which mistral-small did not deliver in calibration.
     mistral_extraction_model: str = "mistral-medium-latest"
     mistral_base_url: str = "https://api.mistral.ai/v1"
     # Mein Impact news search (infrastructure/impact/news_ladder.py)
@@ -58,6 +60,9 @@ class Settings(BaseSettings):
     impact_news_daily_budget_eur: float = 1.0
     # Search an opportunity again at most this often
     impact_news_recheck_days: int = 7
+    # Read a tracked council decision's outcome from OParl at most this
+    # often (services/impact_status.py), in the same loop as the news
+    impact_status_recheck_hours: int = 20
     # Prices looked up 2026-11-11 in USD, counted 1:1 as EUR (overstates a
     # little, the safe side for a budget). Tavily pay-as-you-go, basic
     # search = 1 credit; Mistral Medium 3.5 per million tokens.

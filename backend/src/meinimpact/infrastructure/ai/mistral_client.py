@@ -22,6 +22,18 @@ def parse_mistral_sse_line(line: str) -> str | None:
     content = delta.get("content")
     if isinstance(content, str):
         return content
+    if isinstance(content, list):
+        # Reasoning models (mistral-large-latest) stream a list of parts:
+        # thinking first, then text. The chunk where thinking ends holds
+        # both, so keep its text parts and drop the thinking (#49).
+        text = "".join(
+            part["text"]
+            for part in content
+            if isinstance(part, dict)
+            and part.get("type") == "text"
+            and isinstance(part.get("text"), str)
+        )
+        return text or None
     return None
 
 
@@ -45,9 +57,13 @@ class MistralTextGenerator:
                 {
                     "role": "system",
                     "content": (
-                        "You draft neutral civic participation text. Do not "
-                        "invent facts, do not manipulate, and keep the user's "
-                        "agency explicit."
+                        # Not "neutral": a letter speaks for the user, and
+                        # the prompt decides when it stays balanced (#23).
+                        "You write civic letters on behalf of the user. "
+                        "Their own words decide their side. Be as sharp as "
+                        "they are, but aim at the decision, never at "
+                        "people. Invent no facts, numbers or personal "
+                        "details, and leave no placeholders."
                     ),
                 },
                 {"role": "user", "content": prompt},

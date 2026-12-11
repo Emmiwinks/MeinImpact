@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -33,6 +34,9 @@ class HandView extends StatefulWidget {
     this.throwHint = false,
     this.turnHint = false,
     this.onTurnHinted,
+    this.onPassed,
+    this.onPulled,
+    this.onReshuffle,
     this.doneIds = const {},
     super.key,
   });
@@ -59,6 +63,14 @@ class HandView extends StatefulWidget {
   final bool turnHint;
   // The turn hint has run (or was cut short by the user).
   final VoidCallback? onTurnHinted;
+  // The user swiped past this card: it was the front card, and they moved
+  // on. Swiping back does not count; each card is reported once.
+  final ValueChanged<RankedOpportunity>? onPassed;
+  // The user took this card into the hand from "Alle ansehen".
+  final ValueChanged<RankedOpportunity>? onPulled;
+  // "Neu mischen" on the closing card: deal the next cards. Hidden
+  // without it, or when every open card is in the hand already.
+  final VoidCallback? onReshuffle;
 
   @override
   State<HandView> createState() => _HandViewState();
@@ -84,6 +96,9 @@ class _HandViewState extends State<HandView> with TickerProviderStateMixin {
   late final AnimationController _hint;
   // The front card is still to turn over and back once.
   late bool _peek = widget.turnHint;
+  // The front card's index, to tell which cards the user swiped past.
+  var _front = 0;
+  final _passed = <String>{};
 
   bool get _throwHinted => widget.throwHint && widget.onThrow != null;
 
@@ -121,7 +136,15 @@ class _HandViewState extends State<HandView> with TickerProviderStateMixin {
   }
 
   void _onPosition() {
-    if (_position.value.round() != 0) _endHint();
+    final front = _position.value.round();
+    if (front != 0) _endHint();
+    if (front > _front) {
+      final hand = _hand;
+      for (var i = _front; i < front && i < hand.length; i++) {
+        if (_passed.add(hand[i].opportunity.id)) widget.onPassed?.call(hand[i]);
+      }
+    }
+    _front = front;
   }
 
   void _onCarrying() {
@@ -263,6 +286,9 @@ class _HandViewState extends State<HandView> with TickerProviderStateMixin {
       ),
     );
     if (picked == null || !mounted) return;
+    for (final r in widget.opportunities) {
+      if (r.opportunity.id == picked) widget.onPulled?.call(r);
+    }
     setState(() {
       _pulled
         ..remove(picked)
@@ -328,6 +354,7 @@ class _HandViewState extends State<HandView> with TickerProviderStateMixin {
                 contentOpacity: contentOpacity,
                 onShowAll: _showAll,
                 onRestart: () => _fanKey.currentState?.animateTo(0),
+                onReshuffle: widget.onReshuffle,
               ),
             ),
           ),
@@ -884,6 +911,7 @@ class _EndCard extends StatelessWidget {
     required this.contentOpacity,
     required this.onShowAll,
     required this.onRestart,
+    this.onReshuffle,
   });
 
   final int dealt;
@@ -891,6 +919,7 @@ class _EndCard extends StatelessWidget {
   final double contentOpacity;
   final VoidCallback onShowAll;
   final VoidCallback onRestart;
+  final VoidCallback? onReshuffle;
 
   @override
   Widget build(BuildContext context) {
@@ -962,7 +991,24 @@ class _EndCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: MiSpace.base),
-                  if (more) ...[
+                  if (more && onReshuffle != null) ...[
+                    FilledButton.icon(
+                      onPressed: onReshuffle,
+                      icon: const Icon(Icons.shuffle, size: 18),
+                      label: const Text('Neu mischen'),
+                    ),
+                    const SizedBox(height: MiSpace.sm),
+                    OutlinedButton(
+                      // On card stock, not the table.
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: colors.onCard,
+                        side: BorderSide(color: colors.onCardMuted),
+                      ),
+                      onPressed: onShowAll,
+                      child: Text('Alle $total ansehen'),
+                    ),
+                    const SizedBox(height: MiSpace.xs),
+                  ] else if (more) ...[
                     FilledButton(
                       onPressed: onShowAll,
                       child: Text('Alle $total ansehen'),
@@ -1071,9 +1117,35 @@ class HandMessage extends StatelessWidget {
   }
 }
 
-/// While the hand is being fetched: the deck, face down.
-class HandLoading extends StatelessWidget {
+/// How long the deck shuffles before the loading line says it is slow.
+const kHandSlowAfter = Duration(seconds: 6);
+
+/// While the hand is being fetched: the deck, face down, being shuffled.
+/// The pool arrives in one response of unknown length, so there is no
+/// honest percentage to show; the shuffle only says that something is
+/// happening, and after [kHandSlowAfter] the line says it takes longer.
+class HandLoading extends StatefulWidget {
   const HandLoading({super.key});
+
+  @override
+  State<HandLoading> createState() => _HandLoadingState();
+}
+
+class _HandLoadingState extends State<HandLoading> {
+  late final Timer _slowTimer;
+  bool _slow = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _slowTimer = Timer(kHandSlowAfter, () => setState(() => _slow = true));
+  }
+
+  @override
+  void dispose() {
+    _slowTimer.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1084,14 +1156,20 @@ class HandLoading extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const _FaceDownCards(),
+            const _FaceDownCards(shuffling: true),
             const SizedBox(height: MiSpace.lg),
-            Text(
-              'Deine Karten werden gemischt …',
-              style: Theme.of(context)
-                  .textTheme
-                  .bodyMedium
-                  ?.copyWith(color: colors.onTableMuted),
+            AnimatedSwitcher(
+              duration: MiMotion.settle,
+              child: Text(
+                _slow
+                    ? 'Das dauert gerade etwas länger …'
+                    : 'Deine Karten werden gemischt …',
+                key: ValueKey(_slow),
+                style: Theme.of(context)
+                    .textTheme
+                    .bodyMedium
+                    ?.copyWith(color: colors.onTableMuted),
+              ),
             ),
           ],
         ),
@@ -1100,42 +1178,128 @@ class HandLoading extends StatelessWidget {
   }
 }
 
-class _FaceDownCards extends StatelessWidget {
-  const _FaceDownCards();
+/// Three card backs, fanned. [shuffling] keeps them moving: the front
+/// card swings out and tucks in at the back, so the next one comes to the
+/// front, over and over. Without it, or when the system asks for no
+/// animations, they lie still.
+class _FaceDownCards extends StatefulWidget {
+  const _FaceDownCards({this.shuffling = false});
+
+  final bool shuffling;
+
+  @override
+  State<_FaceDownCards> createState() => _FaceDownCardsState();
+}
+
+class _FaceDownCardsState extends State<_FaceDownCards>
+    with SingleTickerProviderStateMixin {
+  // One step: a card moves from the front to the back, then a short rest.
+  static const _step = Duration(milliseconds: 1100);
+  // The part of a step the cards move in.
+  static const _moving = 0.6;
+  // Back, middle and front: their tilt.
+  static const _slotAngles = [-0.22, 0.2, 0.0];
+
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: _step * _slotAngles.length,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_FaceDownCards old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  void _sync() {
+    final move = widget.shuffling && !MiMotion.reduced(context);
+    if (move && !_controller.isAnimating) {
+      _controller.repeat();
+    } else if (!move && _controller.isAnimating) {
+      _controller
+        ..stop()
+        ..value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.mi;
-    Widget back(double angle, Color color) => Transform.rotate(
-          angle: angle,
-          child: Container(
-            width: 92,
-            height: 132,
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(MiRadius.tile),
-              border: Border.all(color: colors.cardStock, width: 4),
-              boxShadow: [
-                BoxShadow(
-                  color: colors.shadow,
-                  blurRadius: 16,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
+    final cardColors = [colors.topics[1], colors.topics[3], colors.topics[0]];
+    Widget back(Color color) => Container(
+          width: 92,
+          height: 132,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(MiRadius.tile),
+            border: Border.all(color: colors.cardStock, width: 4),
+            boxShadow: [
+              BoxShadow(
+                color: colors.shadow,
+                blurRadius: 16,
+                offset: const Offset(0, 8),
+              ),
+            ],
           ),
         );
     return ExcludeSemantics(
       child: SizedBox(
         width: 180,
         height: 150,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            back(-0.22, colors.topics[1]),
-            back(0.2, colors.topics[3]),
-            back(0, colors.topics[0]),
-          ],
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) {
+            final slots = _slotAngles.length;
+            final t = _controller.value * slots;
+            final step = t.floor() % slots;
+            final p = Curves.easeInOutCubic
+                .transform(((t - t.floor()) / _moving).clamp(0.0, 1.0));
+            // Each card's place in the stack (higher paints on top) and
+            // how it is drawn.
+            final cards = <(double, Widget)>[];
+            for (var i = 0; i < slots; i++) {
+              final from = (i + step) % slots;
+              final to = (from + 1) % slots;
+              final front = from == slots - 1;
+              final arc = front ? sin(pi * p) : 0.0;
+              final angle = _slotAngles[from] +
+                  (_slotAngles[to] - _slotAngles[from]) * p +
+                  arc * 0.3;
+              // The front card is lifted above the deck on its way out and
+              // tucked under it on its way back.
+              final depth = front ? (p < 0.5 ? slots + 1.0 : -1.0) : from + p;
+              cards.add(
+                (
+                  depth,
+                  Transform.translate(
+                    offset: Offset(arc * 80, arc * -14),
+                    child: Transform.rotate(
+                      angle: angle,
+                      child: back(cardColors[i]),
+                    ),
+                  ),
+                ),
+              );
+            }
+            cards.sort((a, b) => a.$1.compareTo(b.$1));
+            return Stack(
+              alignment: Alignment.center,
+              clipBehavior: Clip.none,
+              children: [for (final (_, card) in cards) card],
+            );
+          },
         ),
       ),
     );

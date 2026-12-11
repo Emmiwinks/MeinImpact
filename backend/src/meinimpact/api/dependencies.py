@@ -24,6 +24,9 @@ from meinimpact.infrastructure.geo.plz import PlzIndex
 from meinimpact.infrastructure.impact.postgres_news_repository import (
     PostgresImpactNewsRepository,
 )
+from meinimpact.infrastructure.impact.postgres_status_repository import (
+    PostgresImpactStatusRepository,
+)
 from meinimpact.infrastructure.listings.catalog import default_locality_resolver
 from meinimpact.infrastructure.opportunities.postgres_opportunity_repository import (
     PostgresOpportunityRepository,
@@ -125,6 +128,13 @@ def get_impact_news_repository(
     return PostgresImpactNewsRepository(session)
 
 
+def get_impact_status_repository(
+    session: AsyncSession = Depends(get_db_session),
+) -> PostgresImpactStatusRepository:
+    """Returns the PostgreSQL-backed Mein Impact status repository."""
+    return PostgresImpactStatusRepository(session)
+
+
 def get_usage_repository(
     session: AsyncSession = Depends(get_db_session),
 ) -> PostgresUsageRepository:
@@ -157,7 +167,7 @@ def get_ai_generator(settings: Settings = Depends(get_settings)) -> AiTextGenera
         return MistralTextGenerator(
             api_key=settings.mistral_api_key,
             base_url=settings.mistral_base_url,
-            model=settings.mistral_model,
+            model=settings.mistral_letter_model,
         )
     return DummyTextGenerator()
 

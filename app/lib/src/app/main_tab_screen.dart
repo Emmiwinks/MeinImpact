@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:meinimpact/l10n/app_localizations.dart';
 
 import '../core/usage/usage.dart';
+import '../features/feed/data/ignored_cards.dart';
 import '../features/feed/domain/interest_config.dart';
 import '../features/feed/domain/interest_weights.dart';
 import '../features/feed/domain/opportunity.dart';
@@ -43,6 +44,7 @@ class MainTabScreen extends StatefulWidget {
     this.themeMode = ThemeMode.system,
     this.onThemeModeChanged,
     this.interestConfig = const InterestConfig(),
+    this.ignoredStore,
     super.key,
   });
 
@@ -79,6 +81,8 @@ class MainTabScreen extends StatefulWidget {
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode>? onThemeModeChanged;
   final InterestConfig interestConfig;
+  // Cards swiped past without doing anything; see AktionenTab.
+  final IgnoredCardsStore? ignoredStore;
 
   static const _fallbackProfile = UserProfile();
 
@@ -160,6 +164,7 @@ class _MainTabScreenState extends State<MainTabScreen> {
         dismissedIds: widget.dismissedIds,
         onDismissed: widget.onCardsDismissed,
         interestConfig: widget.interestConfig,
+        ignoredStore: widget.ignoredStore,
       ),
       // Scrolls itself, for pull-to-refresh.
       WirkungTab(

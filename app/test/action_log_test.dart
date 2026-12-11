@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meinimpact/l10n/app_localizations.dart';
 import 'package:meinimpact/src/app/theme/mi_theme.dart';
+import 'package:meinimpact/src/core/speech/speech_input.dart';
 import 'package:meinimpact/src/features/feed/domain/interest_weights.dart';
 import 'package:meinimpact/src/features/feed/domain/letter_recipients.dart';
 import 'package:meinimpact/src/features/feed/domain/home_location.dart';
@@ -12,9 +13,11 @@ import 'package:meinimpact/src/features/feed/domain/opportunity_repository.dart'
 import 'package:meinimpact/src/features/feed/domain/user_profile.dart';
 import 'package:meinimpact/src/features/feed/presentation/aktionen_tab.dart';
 import 'package:meinimpact/src/features/feed/presentation/letter_screen.dart';
+import 'package:meinimpact/src/features/feed/presentation/widgets/letter_stance_picker.dart';
 import 'package:meinimpact/src/features/tracking/data/action_log_store.dart';
 import 'package:meinimpact/src/features/tracking/domain/action_log.dart';
 import 'package:meinimpact/src/features/tracking/domain/impact_news.dart';
+import 'package:meinimpact/src/features/feed/domain/letter_stance.dart';
 
 import 'support/text_finder.dart';
 
@@ -167,6 +170,7 @@ void main() {
       expect(findText('Fertig'), findsNothing);
 
       await tester.enterText(find.byType(TextField), 'Ich fahre dort täglich.');
+      await tester.ensureVisible(findText('Brief erstellen'));
       await tester.tap(findText('Brief erstellen'));
       await tester.pumpAndSettle();
 
@@ -181,6 +185,36 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(result, isTrue);
+    });
+
+    testWidgets('dictated words go into the notes the AI gets', (tester) async {
+      final repository = _LetterRepository();
+      final speech = _Speech();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: miTheme(Brightness.light),
+          home: LetterScreen(
+            opportunity: _decision(),
+            repository: repository,
+            onViewPaper: () {},
+            speech: speech,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'Bitte nicht.');
+      await tester.ensureVisible(find.byTooltip('Diktieren'));
+      await tester.tap(find.byTooltip('Diktieren'));
+      await tester.pump();
+      speech.onWords!('Der Radweg fehlt');
+      speech.onStopped!();
+      await tester.pump();
+
+      await tester.ensureVisible(findText('Brief erstellen'));
+      await tester.tap(findText('Brief erstellen'));
+      await tester.pumpAndSettle();
+      expect(repository.notes, 'Bitte nicht. Der Radweg fehlt');
     });
 
     testWidgets('offices are pre-selected and can be unticked', (tester) async {
@@ -283,6 +317,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.ensureVisible(findText('Brief erstellen'));
         await tester.pumpAndSettle();
+        await tester.ensureVisible(findText('Brief erstellen'));
         await tester.tap(findText('Brief erstellen'));
         await tester.pumpAndSettle();
         await tester.ensureVisible(findText('Mail-App'));
@@ -354,6 +389,50 @@ void main() {
       expect(find.textContaining('noch keine Adressen'), findsOneWidget);
     });
 
+    testWidgets('the stance starts open and travels with the draft',
+        (tester) async {
+      final repository = _LetterRepository();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: miTheme(Brightness.light),
+          home: LetterScreen(
+            opportunity: _decision(),
+            repository: repository,
+            onViewPaper: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final picker = tester.widget<LetterStancePicker>(
+        find.byType(LetterStancePicker),
+      );
+      expect(picker.value, LetterStance.open);
+      for (final stance in LetterStance.values) {
+        expect(findText(stance.label), findsOneWidget);
+      }
+
+      await tester.ensureVisible(findText('Brief erstellen'));
+
+      await tester.tap(findText('Brief erstellen'));
+      await tester.pumpAndSettle();
+      expect(repository.stance, LetterStance.open);
+
+      await tester.ensureVisible(findText('sehr dagegen'));
+      await tester.tap(findText('sehr dagegen'));
+      await tester.pump();
+      expect(
+        tester
+            .widget<LetterStancePicker>(find.byType(LetterStancePicker))
+            .value,
+        LetterStance.stronglyAgainst,
+      );
+      await tester.ensureVisible(findText('Neu erstellen'));
+      await tester.tap(findText('Neu erstellen'));
+      await tester.pumpAndSettle();
+      expect(repository.stance, LetterStance.stronglyAgainst);
+    });
+
     testWidgets('a failed draft leaves the field to write by hand',
         (tester) async {
       await tester.pumpWidget(
@@ -366,6 +445,8 @@ void main() {
           ),
         ),
       );
+
+      await tester.ensureVisible(findText('Brief erstellen'));
 
       await tester.tap(findText('Brief erstellen'));
       await tester.pumpAndSettle();
@@ -506,6 +587,7 @@ class _LetterRepository implements OpportunityRepository {
   final bool fail;
   final LetterRecipients recipients;
   String? notes;
+  LetterStance? stance;
 
   @override
   Future<LetterRecipients> letterRecipients(String opportunityId) async =>
@@ -524,10 +606,35 @@ class _LetterRepository implements OpportunityRepository {
   Future<PlzLookup?> locate(String plz) async => null;
 
   @override
-  Stream<String> streamLetter(String opportunityId, {String? notes}) async* {
+  Stream<String> streamLetter(
+    String opportunityId, {
+    String? notes,
+    LetterStance stance = LetterStance.open,
+  }) async* {
     this.notes = notes;
+    this.stance = stance;
     if (fail) throw StateError('Mistral unavailable');
     yield 'Sehr geehrte Damen und Herren,';
     yield ' bitte stimmen Sie zu.';
   }
+}
+
+class _Speech implements SpeechInput {
+  void Function(String words)? onWords;
+  VoidCallback? onStopped;
+
+  @override
+  Future<SpeechAvailability> prepare() async => SpeechAvailability.ready;
+
+  @override
+  Future<void> listen({
+    required void Function(String words) onWords,
+    required VoidCallback onStopped,
+  }) async {
+    this.onWords = onWords;
+    this.onStopped = onStopped;
+  }
+
+  @override
+  Future<void> stop() async {}
 }

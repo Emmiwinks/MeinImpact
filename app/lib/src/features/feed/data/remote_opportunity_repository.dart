@@ -2,6 +2,7 @@ import '../../../core/network/api_client.dart';
 import '../../tracking/domain/impact_news.dart';
 import '../domain/home_location.dart';
 import '../domain/letter_recipients.dart';
+import '../domain/letter_stance.dart';
 import '../domain/opportunity.dart';
 import '../domain/opportunity_repository.dart';
 
@@ -64,10 +65,16 @@ class RemoteOpportunityRepository implements OpportunityRepository {
   }
 
   @override
-  Stream<String> streamLetter(String opportunityId, {String? notes}) async* {
+  Stream<String> streamLetter(
+    String opportunityId, {
+    String? notes,
+    LetterStance stance = LetterStance.open,
+  }) async* {
     final events = _apiClient.postSse('/v1/letters/stream', {
       'opportunity_id': opportunityId,
       if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+      // "open" is the server's default: nothing to send.
+      if (stance != LetterStance.open) 'stance': stance.wire,
     });
     await for (final event in events) {
       if (event.data == '[DONE]') return;

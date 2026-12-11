@@ -6,9 +6,12 @@ import 'package:meinimpact/src/features/feed/domain/home_location.dart';
 import 'package:meinimpact/src/features/feed/domain/opportunity.dart';
 import 'package:meinimpact/src/features/feed/domain/opportunity_repository.dart';
 import 'package:meinimpact/src/features/tracking/data/starred_actions_store.dart';
+import 'package:meinimpact/src/features/tracking/data/tracked_resend_store.dart';
 import 'package:meinimpact/src/features/tracking/domain/action_log.dart';
 import 'package:meinimpact/src/features/tracking/domain/impact_news.dart';
+import 'package:meinimpact/src/features/tracking/domain/impact_status.dart';
 import 'package:meinimpact/src/features/tracking/wirkung_tab.dart';
+import 'package:meinimpact/src/features/feed/domain/letter_stance.dart';
 
 import 'support/text_finder.dart';
 
@@ -45,6 +48,68 @@ void main() {
       expect(item.publishedOn, DateTime(2026, 11, 10));
       expect(feed['b']!.items, isEmpty);
       expect(feed['c'], isNull);
+      // A server before #31 sends no status.
+      expect(feed['a']!.status, isNull);
+    });
+
+    test('parses the status of tracked actions, searched or not', () {
+      final feed = ImpactNewsFeed.fromJson({
+        'opportunities': [
+          {
+            'opportunity_id': 'v',
+            'checked_at': null,
+            'items': <Object?>[],
+            'ended': true,
+            'support_count': null,
+            'support_goal': null,
+            'council': {
+              'met': true,
+              'result': 'Ersetzung',
+              'decision_url': 'https://oparl.example/b.pdf',
+            },
+          },
+        ],
+      });
+
+      final entry = feed['v']!;
+      expect(entry.checkedAt, isNull);
+      final status = entry.status!;
+      expect(status.ended, isTrue);
+      expect(status.council!.label, 'Durch neuen Antrag ersetzt');
+      expect(status.council!.decisionUrl, 'https://oparl.example/b.pdf');
+    });
+
+    test('one chip per vote, in plain German', () {
+      String label(bool met, [String? result]) =>
+          CouncilVote(met: met, result: result).label;
+
+      expect(label(false), 'Abstimmung steht an');
+      expect(label(true), 'Ergebnis folgt');
+      expect(label(true, 'Zustimmung'), 'Angenommen');
+      expect(
+        label(true, 'Zustimmung mit Ergänzung'),
+        'Angenommen mit Änderungen',
+      );
+      expect(label(true, 'Ablehnung'), 'Abgelehnt');
+      expect(label(true, 'Vertagung durch Einreicher'), 'Vertagt');
+      expect(label(true, 'gewählt'), 'gewählt');
+    });
+
+    test('quorum is reached at the goal', () {
+      expect(
+        const ImpactStatus(ended: true, supportCount: 5000, supportGoal: 5000)
+            .quorumReached,
+        isTrue,
+      );
+      expect(
+        const ImpactStatus(ended: true, supportCount: 4999, supportGoal: 5000)
+            .quorumReached,
+        isFalse,
+      );
+      expect(
+        const ImpactStatus(ended: true, supportCount: 4999).quorumReached,
+        isFalse,
+      );
     });
   });
 
@@ -90,7 +155,7 @@ void main() {
         tester,
         feed,
         [_entry('found'), _entry('nothing'), _entry('waiting')],
-        openLink: (url) async => opened = url,
+        openPage: (_, url) async => opened = url,
       );
 
       expect(findText('Petition übergeben'), findsOneWidget);
@@ -153,11 +218,178 @@ void main() {
       expect(store.saved, {'other'});
     });
 
+    testWidgets('tapping a done petition opens its page in the app browser', (
+      tester,
+    ) async {
+      Uri? opened;
+      await _pump(
+        tester,
+        const ImpactNewsFeed(),
+        [_entry('found')],
+        openPage: (_, url) async => opened = url,
+      );
+
+      final handle = tester.ensureSemantics();
+      expect(
+        tester.getSemantics(
+          find.ancestor(
+            of: findText('Petition found'),
+            matching: find.byType(InkWell),
+          ),
+        ),
+        isSemantics(
+          isButton: true,
+          hasTapAction: true,
+          label: 'Petition found\nKI-generierter Text\n'
+              'Petition · WeAct · erledigt am 09.11.2026',
+        ),
+      );
+      handle.dispose();
+
+      await tester.tap(findText('Petition found'));
+      expect(
+        opened,
+        Uri.parse('https://weact.campact.de/petitions/found'),
+      );
+    });
+
     testWidgets('a failed feed still lists the actions', (tester) async {
       await _pump(tester, null, [_entry('found')]);
 
       expect(findText('Petition found'), findsOneWidget);
       expect(find.textContaining('nicht geladen werden'), findsOneWidget);
+    });
+
+    testWidgets('a running petition shows one line with its count',
+        (tester) async {
+      await _pump(
+        tester,
+        ImpactNewsFeed({
+          'p': _status(
+            const ImpactStatus(
+              ended: false,
+              supportCount: 1234,
+              supportGoal: 2500,
+            ),
+          ),
+        }),
+        [_entry('p')],
+      );
+
+      expect(findText('Läuft · 1.234 Unterschriften'), findsOneWidget);
+      // Not searched for news yet
+      expect(find.textContaining('Wir suchen bald'), findsOneWidget);
+    });
+
+    testWidgets('an ended petition at its goal says the quorum was reached',
+        (tester) async {
+      await _pump(
+        tester,
+        ImpactNewsFeed({
+          'p': _status(
+            const ImpactStatus(
+              ended: true,
+              supportCount: 5120,
+              supportGoal: 5000,
+            ),
+          ),
+        }),
+        [_entry('p')],
+      );
+
+      expect(
+        findText('Beendet · 5.120 Unterschriften · Quorum erreicht'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('without a status the saved deadline tells running from ended',
+        (tester) async {
+      await _pump(
+        tester,
+        null,
+        [
+          _entry('old', closesOn: DateTime(2026, 12, 1)),
+          _entry('open', closesOn: DateTime(2026, 12, 20)),
+          _entry('unknown'),
+          _vote('v', closesOn: DateTime(2026, 12, 17)),
+        ],
+      );
+
+      expect(findText('Beendet'), findsOneWidget);
+      expect(findText('Läuft'), findsOneWidget);
+      expect(findText('Abstimmung steht an'), findsOneWidget);
+    });
+
+    testWidgets('a vote shows one chip', (tester) async {
+      await _pump(
+        tester,
+        ImpactNewsFeed({
+          'upcoming': _status(
+            const ImpactStatus(
+              ended: false,
+              council: CouncilVote(met: false),
+            ),
+          ),
+          'held': _status(
+            const ImpactStatus(ended: false, council: CouncilVote(met: true)),
+          ),
+          'postponed': _status(
+            const ImpactStatus(
+              ended: false,
+              council: CouncilVote(met: true, result: 'Vertagung'),
+            ),
+          ),
+        }),
+        [_vote('upcoming'), _vote('held'), _vote('postponed')],
+      );
+
+      expect(findText('Abstimmung steht an'), findsOneWidget);
+      expect(findText('Ergebnis folgt'), findsOneWidget);
+      expect(findText('Vertagt'), findsOneWidget);
+      expect(find.byIcon(Icons.open_in_new), findsNothing);
+    });
+
+    testWidgets('a decided vote opens its decision from the chip',
+        (tester) async {
+      Uri? opened;
+      await _pump(
+        tester,
+        ImpactNewsFeed({
+          'v': _status(
+            const ImpactStatus(
+              ended: true,
+              council: CouncilVote(
+                met: true,
+                result: 'Zustimmung mit Änderung',
+                decisionUrl: 'https://oparl.example/beschluss.pdf',
+              ),
+            ),
+          ),
+        }),
+        [_vote('v')],
+        openPage: (_, url) async => opened = url,
+      );
+
+      await tester.tap(findText('Angenommen mit Änderungen'));
+      expect(opened, Uri.parse('https://oparl.example/beschluss.pdf'));
+    });
+
+    testWidgets('a lost mark is sent once more, only once', (tester) async {
+      final repository = _NewsRepository(
+        ImpactNewsFeed({'listed': ImpactNewsEntry(checkedAt: DateTime(2026))}),
+      );
+      final store = _MemoryResendStore({'resent-before'});
+      await _pump(
+        tester,
+        null,
+        [_entry('listed'), _entry('lost'), _entry('resent-before')],
+        repository: repository,
+        resendStore: store,
+      );
+
+      expect(repository.marked, ['lost']);
+      expect(store.saved, {'resent-before', 'lost'});
     });
   });
 }
@@ -166,8 +398,10 @@ Future<void> _pump(
   WidgetTester tester,
   ImpactNewsFeed? feed,
   List<ActionLogEntry> done, {
-  LinkOpener? openLink,
+  PageOpener? openPage,
   StarredActionsStore? starredStore,
+  TrackedResendStore? resendStore,
+  _NewsRepository? repository,
 }) async {
   // A tall phone, so every played card is built in the lazy list.
   tester.view.physicalSize = const Size(412, 3000);
@@ -178,10 +412,12 @@ Future<void> _pump(
       theme: miTheme(Brightness.dark),
       home: Scaffold(
         body: WirkungTab(
-          opportunityRepository: _NewsRepository(feed),
+          opportunityRepository: repository ?? _NewsRepository(feed),
           doneActions: done,
-          openLink: openLink ?? (_) async {},
+          openPage: openPage ?? (_, __) async {},
           starredStore: starredStore ?? _MemoryStarStore(),
+          resendStore: resendStore ?? _MemoryResendStore(),
+          now: () => DateTime(2026, 12, 9, 10),
         ),
       ),
     ),
@@ -189,7 +425,21 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
-ActionLogEntry _entry(String id) => ActionLogEntry(
+ImpactNewsEntry _status(ImpactStatus status) => ImpactNewsEntry(status: status);
+
+ActionLogEntry _vote(String id, {DateTime? closesOn}) => ActionLogEntry(
+      closesOn: closesOn,
+      opportunityId: id,
+      doneAt: DateTime.utc(2026, 11, 9),
+      via: ActionVia.letter,
+      title: 'Abstimmung $id',
+      kind: OpportunityKind.decision,
+      sourceOrg: 'Ratsinformationssystem Dresden',
+      sourceUrl: 'https://ratsinfo.dresden.de/$id',
+    );
+
+ActionLogEntry _entry(String id, {DateTime? closesOn}) => ActionLogEntry(
+      closesOn: closesOn,
       opportunityId: id,
       doneAt: DateTime.utc(2026, 11, 9),
       via: ActionVia.inAppBrowser,
@@ -228,13 +478,32 @@ class _NewsRepository implements OpportunityRepository {
   Future<PlzLookup?> locate(String plz) async => null;
 
   @override
-  Stream<String> streamLetter(String opportunityId, {String? notes}) =>
+  Stream<String> streamLetter(
+    String opportunityId, {
+    String? notes,
+    LetterStance stance = LetterStance.open,
+  }) =>
       const Stream.empty();
 
   @override
   Future<LetterRecipients> letterRecipients(String opportunityId) async =>
       const LetterRecipients();
 
+  final List<String> marked = [];
+
   @override
-  Future<void> markTracked(String opportunityId) async {}
+  Future<void> markTracked(String opportunityId) async =>
+      marked.add(opportunityId);
+}
+
+class _MemoryResendStore extends TrackedResendStore {
+  _MemoryResendStore([Set<String> initial = const {}]) : saved = {...initial};
+
+  Set<String> saved;
+
+  @override
+  Future<Set<String>> load() async => {...saved};
+
+  @override
+  Future<void> save(Set<String> ids) async => saved = {...ids};
 }
