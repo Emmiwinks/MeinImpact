@@ -20,6 +20,7 @@ from meinimpact.infrastructure.opportunities.postgres_opportunity_repository imp
     EXPERT_ONLY_MAX_ACCESSIBILITY,
     EXPERT_ONLY_MAX_EVERYDAY_RELEVANCE,
     PostgresOpportunityRepository,
+    shown_districts,
 )
 from tests.listing_fakes import NOW, make_listing
 
@@ -298,3 +299,16 @@ async def test_mark_tracked_keeps_the_first_day(db_session: AsyncSession) -> Non
 
     assert record.tracked_since == TODAY
     assert not await repository.mark_tracked(uuid.uuid4(), TODAY)
+
+
+def test_a_few_districts_are_shown_as_named() -> None:
+    assert shown_districts(["Hellerau", "Klotzsche", "Weixdorf"]) == (
+        "Hellerau",
+        "Klotzsche",
+        "Weixdorf",
+    )
+
+
+def test_many_districts_mean_the_whole_city() -> None:
+    # A budget paper listing districts in its annex is about all of Dresden.
+    assert shown_districts(["Hellerau", "Klotzsche", "Weixdorf", "Pieschen"]) == ()
