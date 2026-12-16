@@ -67,6 +67,11 @@ class PlaceIndex:
                 index[key(name)].extend(entries)
             self._loose.append((key, index))
         self._kreise = kreise
+        # The fullest name per AGS ("Landkreis Ammerland" over "Ammerland")
+        self._kreis_names: dict[str, str] = {}
+        for name, kreis in kreise.items():
+            if len(name) > len(self._kreis_names.get(kreis, "")):
+                self._kreis_names[kreis] = name
         self._bare_kreise: dict[str, set[str]] = defaultdict(set)
         for name, kreis in kreise.items():
             self._bare_kreise[_bare(name)].add(kreis)
@@ -100,6 +105,10 @@ class PlaceIndex:
             if found:
                 return found
         return []
+
+    def kreis_name(self, kreis: str) -> str | None:
+        """The Kreis's name, e.g. "Landkreis Wittenberg" for 15091."""
+        return self._kreis_names.get(kreis)
 
     def kreis_of(self, name: str, gebiet: str = "") -> str | None:
         """The Kreis AGS of the one municipality called `name` within

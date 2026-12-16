@@ -63,6 +63,16 @@ class Settings(BaseSettings):
     # Read a tracked council decision's outcome from OParl at most this
     # often (services/impact_status.py), in the same loop as the news
     impact_status_recheck_hours: int = 20
+    # New places (services/new_places.py): a Kreis someone asked for without
+    # local coverage is handed to the cloud task "Neuer Ort", which runs the
+    # add-city skill and opens a PR. URL and token come from the task's API
+    # trigger on claude.ai; unset, places are only counted.
+    new_place_trigger_url: str | None = None
+    new_place_trigger_token: str | None = None
+    # How many places the task may start per Berlin day (each run costs
+    # Claude usage and about 0.20 EUR of Mistral for the dry run)
+    new_places_per_day: int = 2
+    new_place_check_minutes: int = 60
     # Prices looked up 2026-11-11 in USD, counted 1:1 as EUR (overstates a
     # little, the safe side for a budget). Tavily pay-as-you-go, basic
     # search = 1 credit; Mistral Medium 3.5 per million tokens.

@@ -32,6 +32,7 @@ from meinimpact.infrastructure.mdb.wks_service import WksService
 from meinimpact.services.beta_feedback import run_feedback_cleanup
 from meinimpact.services.impact_news import run_news_scheduler
 from meinimpact.services.ingestion_runs import IngestionRuns, run_scheduler
+from meinimpact.services.new_places import is_configured, run_new_place_scheduler
 
 logger = logging.getLogger(__name__)
 
@@ -108,9 +109,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
             )
 
+        # Hands waiting new places to the cloud task, a few per day; the
+        # claim in place_requests keeps two machines off the same Kreis.
+        new_places: asyncio.Task[None] | None = None
+        if resolved_settings.ingestion_scheduler_enabled and is_configured(
+            resolved_settings
+        ):
+            new_places = asyncio.create_task(
+                run_new_place_scheduler(
+                    get_database(resolved_settings),
+                    resolved_settings,
+                    timedelta(minutes=resolved_settings.new_place_check_minutes),
+                )
+            )
+
         yield
 
-        for task in (scheduler, news_scheduler, feedback_cleanup):
+        for task in (scheduler, news_scheduler, feedback_cleanup, new_places):
             if task is not None:
                 task.cancel()
                 with suppress(asyncio.CancelledError):

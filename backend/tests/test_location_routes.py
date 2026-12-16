@@ -1,11 +1,12 @@
 """POST /v1/location: a PLZ's Kreis, point and members of the Bundestag."""
 
 import logging
+from datetime import date
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
-from meinimpact.api.dependencies import get_plz_index
+from meinimpact.api.dependencies import get_place_request_repository, get_plz_index
 from meinimpact.core.config import Settings
 from meinimpact.infrastructure.geo.plz import PlzIndex, PlzLocation, Point
 from meinimpact.infrastructure.mdb.wks_service import MdbInfo, WksService
@@ -20,11 +21,32 @@ _MDB = MdbInfo(
 )
 
 
-def _client(*, wks_healthy: bool = True) -> TestClient:
+class FakePlaceRequests:
+    def __init__(self, *, broken: bool = False) -> None:
+        self.recorded: list[str] = []
+        self.broken = broken
+
+    async def record(self, kreis: str, day: date) -> None:
+        if self.broken:
+            raise ConnectionError("database down")
+        self.recorded.append(kreis)
+
+    async def commit(self) -> None:
+        return None
+
+
+def _client(
+    *, wks_healthy: bool = True, requests: FakePlaceRequests | None = None
+) -> TestClient:
     app = create_app(Settings(jwt_secret="test-secret"))
     app.dependency_overrides[get_plz_index] = lambda: PlzIndex(
-        {"01689": PlzLocation("14627", Point(51.144, 13.5707))}
+        {
+            "01689": PlzLocation("14627", Point(51.144, 13.5707)),
+            "01067": PlzLocation("14612", Point(51.05, 13.74)),
+        }
     )
+    queue = requests or FakePlaceRequests()
+    app.dependency_overrides[get_place_request_repository] = lambda: queue
     wks = WksService()
     if wks_healthy:
         wks._index = {"01689": [_MDB]}
@@ -92,6 +114,25 @@ def test_location_unknown_plz_is_404_and_malformed_is_422() -> None:
         client.post("/v1/location", json={"plz": "1234"}, headers=headers).status_code
         == 422
     )
+
+
+def test_a_kreis_without_local_coverage_is_counted_without_the_plz() -> None:
+    requests = FakePlaceRequests()
+    client = _client(requests=requests)
+    headers = _auth(client)
+
+    client.post("/v1/location", json={"plz": "01689"}, headers=headers)
+    client.post("/v1/location", json={"plz": "01067"}, headers=headers)  # Dresden
+
+    assert requests.recorded == ["14627"]
+
+
+def test_a_failing_count_never_breaks_the_lookup() -> None:
+    client = _client(requests=FakePlaceRequests(broken=True))
+
+    response = client.post("/v1/location", json={"plz": "01689"}, headers=_auth(client))
+
+    assert response.status_code == 200
 
 
 def test_access_log_skips_the_old_mdb_lookup_with_its_plz() -> None:
