@@ -43,6 +43,12 @@ from meinimpact.infrastructure.models import OpportunityRecord, SupportSnapshotR
 EXPERT_ONLY_MAX_EVERYDAY_RELEVANCE = 1
 EXPERT_ONLY_MAX_ACCESSIBILITY = 2
 
+# A text naming this many districts or more concerns the whole city: council
+# papers on budgets or school plans list half the city in tables and
+# annexes. Served without districts, which the app reads as "the whole
+# city". The stored list keeps every match; applied at read time too.
+CITYWIDE_MIN_DISTRICTS = 4
+
 
 @dataclass(frozen=True, slots=True)
 class PendingEnrichment:
@@ -289,6 +295,12 @@ def _apply_facts(
     record.active = True
 
 
+def shown_districts(found: Sequence[str]) -> tuple[str, ...]:
+    """The districts an opportunity is about: none if so many are named
+    that it concerns the whole city."""
+    return tuple(found) if len(found) < CITYWIDE_MIN_DISTRICTS else ()
+
+
 def _to_domain(record: OpportunityRecord) -> Opportunity:
     return Opportunity(
         id=record.id,
@@ -313,7 +325,7 @@ def _to_domain(record: OpportunityRecord) -> Opportunity:
         personal_impact_snippets=dict(record.personal_impact_snippets),
         everyday_relevance=record.everyday_relevance,
         accessibility=record.accessibility,
-        districts=tuple(record.districts),
+        districts=shown_districts(record.districts),
         opens_on=record.opens_on,
         closes_on=record.closes_on,
         support_count=record.support_count,
