@@ -4,7 +4,8 @@ from fastapi.testclient import TestClient
 
 from meinimpact import places as covered
 from meinimpact.core.config import Settings
-from meinimpact.infrastructure.listings.catalog import public_sources
+from meinimpact.infrastructure.listings.catalog import default_sources, public_sources
+from meinimpact.infrastructure.listings.http import PoliteHttpClient
 from meinimpact.main import create_app
 
 
@@ -45,6 +46,18 @@ def test_public_sources_link_each_registry_most_local_first() -> None:
     assert found[2].url == (
         "https://buergerbeteiligung.sachsen.de/portal/sachsen/beteiligung/themen"
     )
+
+
+async def test_the_page_lists_exactly_what_the_sync_reads() -> None:
+    """A registry added to the sync but not to `public_sources` (or the
+    other way round) fails here, so meinimpact.de/quellen never lags."""
+    async with PoliteHttpClient() as http:
+        synced = {source.name for source in default_sources(http)}
+
+    listed = {source.instance for source in public_sources(covered.ALL)}
+
+    assert synced - listed == set(), "read by the sync, missing on the page"
+    assert listed - synced == set(), "on the page, but the sync never reads it"
 
 
 def test_draft_places_stay_off_the_public_list() -> None:

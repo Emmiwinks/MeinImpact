@@ -83,8 +83,10 @@ SOURCE_NAMES: Mapping[str, str] = {
 class PublicSource:
     """One registry as meinimpact.de lists it: where people can look
     themselves. `kind` says what it carries (petition, beteiligung, rat,
-    konsultation); the page words it."""
+    konsultation); the page words it. `instance` is the configured source's
+    `name` in `default_sources`, so a test can hold the two lists together."""
 
+    instance: str
     place: str
     name: str
     kind: str
@@ -103,6 +105,7 @@ def public_sources(
             web = urlsplit(place.oparl.paper_web_url)
             found.append(
                 PublicSource(
+                    place.oparl.source_id,
                     place.key,
                     SOURCE_NAMES[place.oparl.source_id],
                     "rat",
@@ -112,6 +115,7 @@ def public_sources(
         if place.portal:
             found.append(
                 PublicSource(
+                    f"{place.portal.source_id}:{place.portal.mandant}",
                     place.key,
                     place.portal.name,
                     "beteiligung",
@@ -122,6 +126,7 @@ def public_sources(
         if place.openpetition_path:
             found.append(
                 PublicSource(
+                    f"{openpetition.SOURCE_ID}:{place.key}",
                     place.key,
                     "openPetition",
                     "petition",
@@ -129,10 +134,15 @@ def public_sources(
                 )
             )
         if place.level is covered.Level.BUND:
-            found.append(PublicSource(place.key, "WeAct", "petition", weact.BASE_URL))
+            found.append(
+                PublicSource(
+                    weact.SOURCE_ID, place.key, "WeAct", "petition", weact.BASE_URL
+                )
+            )
         if place.level is covered.Level.EU:
             found.append(
                 PublicSource(
+                    eu_have_your_say.SOURCE_ID,
                     place.key,
                     SOURCE_NAMES[eu_have_your_say.SOURCE_ID],
                     "konsultation",
