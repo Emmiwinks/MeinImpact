@@ -8,7 +8,9 @@ it on `Place` if it is per place, and its assembly here.
 """
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from meinimpact import places as covered
 from meinimpact.infrastructure.geo.districts import (
@@ -75,6 +77,79 @@ SOURCE_NAMES: Mapping[str, str] = {
         for body in OPARL_BODIES
     },
 }
+
+
+@dataclass(frozen=True, slots=True)
+class PublicSource:
+    """One registry as meinimpact.de lists it: where people can look
+    themselves. `kind` says what it carries (petition, beteiligung, rat,
+    konsultation); the page words it. `instance` is the configured source's
+    `name` in `default_sources`, so a test can hold the two lists together."""
+
+    instance: str
+    place: str
+    name: str
+    kind: str
+    url: str
+
+
+def public_sources(
+    places: Iterable[covered.Place] = covered.LIVE,
+) -> list[PublicSource]:
+    """The registries behind the live places, most local place first.
+
+    Draft places stay out: the app serves nothing from them yet."""
+    found: list[PublicSource] = []
+    for place in sorted(places, key=lambda p: (-p.depth, p.key)):
+        if place.oparl:
+            web = urlsplit(place.oparl.paper_web_url)
+            found.append(
+                PublicSource(
+                    place.oparl.source_id,
+                    place.key,
+                    SOURCE_NAMES[place.oparl.source_id],
+                    "rat",
+                    f"{web.scheme}://{web.netloc}/",
+                )
+            )
+        if place.portal:
+            found.append(
+                PublicSource(
+                    f"{place.portal.source_id}:{place.portal.mandant}",
+                    place.key,
+                    place.portal.name,
+                    "beteiligung",
+                    f"{place.portal.base_url}/portal/{place.portal.mandant}"
+                    "/beteiligung/themen",
+                )
+            )
+        if place.openpetition_path:
+            found.append(
+                PublicSource(
+                    f"{openpetition.SOURCE_ID}:{place.key}",
+                    place.key,
+                    "openPetition",
+                    "petition",
+                    openpetition.BASE_URL + place.openpetition_path,
+                )
+            )
+        if place.level is covered.Level.BUND:
+            found.append(
+                PublicSource(
+                    weact.SOURCE_ID, place.key, "WeAct", "petition", weact.BASE_URL
+                )
+            )
+        if place.level is covered.Level.EU:
+            found.append(
+                PublicSource(
+                    eu_have_your_say.SOURCE_ID,
+                    place.key,
+                    SOURCE_NAMES[eu_have_your_say.SOURCE_ID],
+                    "konsultation",
+                    eu_have_your_say.PUBLIC_URL,
+                )
+            )
+    return found
 
 
 def portal_coverage(

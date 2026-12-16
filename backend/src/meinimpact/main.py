@@ -19,6 +19,7 @@ from meinimpact.api.routes import (
     letters,
     location,
     opportunities,
+    sources,
     usage,
 )
 from meinimpact.core.config import Settings, get_settings
@@ -137,6 +138,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(opportunities.public_router)
+    app.include_router(sources.router)
     app.include_router(opportunities.router)
     app.include_router(letters.router)
     app.include_router(location.router)

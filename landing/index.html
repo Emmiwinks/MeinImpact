@@ -92,24 +92,8 @@
     }
     @media (max-width: 520px) { .ways li { grid-template-columns: 1fr; } .ways .chip { grid-column: 1; grid-row: auto; justify-self: start; margin-top: 6px; } }
 
-    /* Ruled boards (sources, status) */
-    .rows { list-style: none; background: var(--stock); border: 1px solid var(--keyline); border-radius: 26px; box-shadow: var(--shadow); padding: 8px clamp(18px, 3vw, 36px); }
-    .row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 18px; align-items: center; padding: 20px 0; border-bottom: 1px solid var(--keyline); }
-    .row:last-child { border-bottom: 0; }
-    .row.later .row-title { color: var(--muted); }
-    .dot { width: 18px; height: 18px; border-radius: 50%; }
-    .dot.hollow { border: 2px dashed var(--muted); }
-    .row-title { font: 800 clamp(17px, 1.6vw, 21px)/1.2 var(--display); letter-spacing: -0.015em; }
-    .row-sub { display: block; font: 500 15px/1.4 var(--text); color: var(--muted); letter-spacing: 0; margin-top: 4px; }
-    .start { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; align-items: center; margin-bottom: 28px; padding: 20px 24px; border: 2px solid var(--ink); border-radius: 22px; }
-    .start p { font-size: 18px; }
-    .start svg { width: 40px; height: 40px; }
-    .note { margin-top: 20px; color: var(--muted); font-size: 16px; max-width: 70ch; }
-    @media (max-width: 560px) {
-      .row { grid-template-columns: 14px minmax(0, 1fr); }
-      .dot { width: 14px; height: 14px; }
-      .row .chip { grid-column: 2; justify-self: start; }
-    }
+
+    .ai-mark { display: inline-block; width: 17px; height: 17px; margin-left: 6px; vertical-align: middle; }
 
     /* Privacy */
     .privacy { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: clamp(20px, 3vw, 40px); align-items: center; background: var(--stock); border: 1px solid var(--keyline); border-radius: 26px; box-shadow: var(--shadow); padding: clamp(24px, 4vw, 48px); }
@@ -134,7 +118,7 @@
     <a class="wordmark" href="#" aria-label="MeinImpact, zum Seitenanfang">MeinImpact</a>
     <nav aria-label="Seite">
       <a href="#drin">Was drin ist</a>
-      <a href="#woher">Woher die Aktionen kommen</a>
+      <a href="quellen.html">Quellen</a>
       <a href="#mitmachen">Mitmachen</a>
       <span class="version">Version 0.1 · Beta</span>
     </nav>
@@ -222,26 +206,6 @@
       </ol>
     </section>
 
-    <section class="wrap part" id="woher" aria-labelledby="woher-h">
-      <div class="part-head">
-        <h2 id="woher-h">Woher die Aktionen kommen</h2>
-        <p>Das ist der Stand heute. Weitere Quellen und Städte kommen dazu.</p>
-      </div>
-      <div class="start">
-        <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="17" r="13" fill="#FFBF3C"/><circle cx="20" cy="17" r="5" fill="#101820"/><path d="M20 38l-8-12h16z" fill="#101820"/></svg>
-        <p><strong>MeinImpact startet in Dresden.</strong> Lokale Aktionen kommen deshalb zuerst aus dem Dresdner Stadtrat und den Ortschaftsräten.</p>
-      </div>
-      <ul class="rows" aria-label="Quellen">
-        <li class="row"><i class="dot" style="background:#2EC4B6"></i><span class="row-title">Ratsinformationssystem Dresden<span class="row-sub">Anstehende Entscheidungen im Stadtrat und in den Ortschaftsräten</span></span><span class="chip">lokal</span></li>
-        <li class="row"><i class="dot" style="background:#FFBF3C"></i><span class="row-title">Beteiligungsportal Sachsen<span class="row-sub">Beteiligungen, Umfragen und Planauslegungen des Landes und der Kommunen</span></span><span class="chip">Land</span></li>
-        <li class="row"><i class="dot" style="background:#FF5A5F"></i><span class="row-title">openPetition und WeAct<span class="row-sub">Petitionen von Bürger:innen, vom eigenen Ort bis zum Bundestag</span></span><span class="chip">lokal bis Bund</span></li>
-        <li class="row"><i class="dot" style="background:#8C84FF"></i><span class="row-title">„Ihre Meinung zählt“ der EU-Kommission<span class="row-sub">Öffentliche Konsultationen zu neuen EU-Regeln</span></span><span class="chip">EU</span></li>
-        <li class="row later"><i class="dot hollow"></i><span class="row-title">Sächsischer Landtag</span><span class="chip soon">bald</span></li>
-        <li class="row later"><i class="dot hollow"></i><span class="row-title">Weitere Städte</span><span class="chip soon">bald</span></li>
-      </ul>
-      <p class="note">Sortiert wird nach dem, was dich betrifft, nie nach Partei. Die Überschriften schreibt eine KI als neutrale Frage um.</p>
-    </section>
-
     <section class="wrap part" id="handy" aria-labelledby="handy-h">
       <div class="part-head">
         <h2 id="handy-h">Was bei dir bleibt</h2>
@@ -285,6 +249,7 @@
     <div class="wrap">
       <span>© 2026 MeinImpact</span>
       <nav aria-label="Über MeinImpact">
+        <a href="quellen.html">Quellen</a>
         <a href="ueber-uns.html">Über uns</a>
         <a href="impressum.html">Impressum</a>
         <a href="datenschutz.html">Datenschutz</a>
@@ -449,6 +414,9 @@
       return { tag: tag, face: COLOURS[idx % 4], accent: COLOURS[(idx + 1) % 4] };
     }
     function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    // The EU icon for AI-generated text, right after the last word, as in the app (ai_mark.dart)
+    var AI_MARK = '<img class="ai-mark" src="ai-mark.svg" alt="KI-generierter Text" width="17" height="17">';
+
     function args(title, list) {
       if (!list || !list.length) return '';
       return '<div class="args"><h4>' + title + '</h4>' + list.map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') + '</div>';
@@ -487,13 +455,13 @@
       var play = '<a class="btn play" href="#mitmachen" title="In der App mitmachen">' + esc(k.cta) + '</a>';
       els.front.innerHTML =
         '<div class="art"></div>' +
-        '<div class="front-body"><h3 class="card-q">' + esc(item.title) + '</h3>' +
+        '<div class="front-body"><h3 class="card-q">' + esc(item.title) + AI_MARK + '</h3>' +
         (item.for_you ? '<p class="why">' + esc(item.for_you) + '</p>' : '') +
         '<p class="meta">' + esc(metaLine(item)) + '</p><button class="btn play" type="button">Mehr Infos</button></div>';
       els.back.innerHTML =
         '<div class="strip" style="background:' + l.face + '"><span>' + esc(k.label + ' · ' + item.source_org) + '</span>' +
         '<button class="close" type="button" data-turn aria-label="Karte umdrehen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
-        '<div class="back-content"><p>' + esc(item.summary) + '</p>' +
+        '<div class="back-content"><p>' + esc(item.summary) + AI_MARK + '</p>' +
         '<div class="facts">' + facts(item).map(function (f) { return '<span>' + esc(f) + '</span>'; }).join('') + '</div>' +
         args('Dafür spricht', item.pro_argumente) + args('Dagegen spricht', item.contra_argumente) + '</div>' + play;
       els.position.textContent = 'Aktion ' + (index + 1) + ' von ' + items.length;

@@ -281,6 +281,27 @@ class OpportunityPreviewItemResponse(BaseModel):
     districts: list[str]
 
 
+class SourcePlaceResponse(BaseModel):
+    key: str
+    name: str
+    level: str
+    parent: str | None
+
+
+class PublicSourceResponse(BaseModel):
+    place: str
+    name: str
+    kind: str
+    url: str
+
+
+class SourcesResponse(BaseModel):
+    """The live places and the registries behind them, for meinimpact.de."""
+
+    places: list[SourcePlaceResponse]
+    sources: list[PublicSourceResponse]
+
+
 class OpportunityPreviewResponse(BaseModel):
     """A public taste of the pool for meinimpact.de: counts and a few easy
     questions, no session needed."""
