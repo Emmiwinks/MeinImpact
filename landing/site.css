@@ -61,20 +61,12 @@ section.part { padding-top: clamp(64px, 9vw, 120px); padding-bottom: clamp(64px,
 .part-head p { color: var(--muted); font-size: 18px; }
 @media (max-width: 900px) { .part-head { grid-template-columns: 1fr; } }
 
-/* ── Ruled boards (sources, status) ── */
+/* ── Ruled boards (sources) ── */
 .rows { list-style: none; background: var(--stock); border: 1px solid var(--keyline); border-radius: 26px; box-shadow: var(--shadow); padding: 8px clamp(18px, 3vw, 36px); }
-.row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 18px; align-items: center; padding: 20px 0; border-bottom: 1px solid var(--keyline); }
+.row { padding: 20px 0; border-bottom: 1px solid var(--keyline); }
 .row:last-child { border-bottom: 0; }
-.row.later .row-title { color: var(--muted); }
-.dot { width: 18px; height: 18px; border-radius: 50%; }
-.dot.hollow { border: 2px dashed var(--muted); }
 .row-title { font: 800 clamp(17px, 1.6vw, 21px)/1.2 var(--display); letter-spacing: -0.015em; }
 .row-sub { display: block; font: 500 15px/1.4 var(--text); color: var(--muted); letter-spacing: 0; margin-top: 4px; }
-@media (max-width: 560px) {
-  .row { grid-template-columns: 14px minmax(0, 1fr); }
-  .dot { width: 14px; height: 14px; }
-  .row .chip { grid-column: 2; justify-self: start; }
-}
 
 /* ── Footer ── */
 footer { border-top: 1px solid var(--keyline); padding-top: 28px; padding-bottom: 40px; margin-top: clamp(64px, 9vw, 120px); }
