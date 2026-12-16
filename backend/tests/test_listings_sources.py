@@ -1,8 +1,9 @@
 """Parser tests for each listing source, against trimmed real registry pages.
 
 Fixtures in tests/fixtures/listings/ were cut from the live pages on
-2026-11-01 (signer names anonymized). When a registry changes its markup,
-refresh the fixture and these tests show exactly what broke.
+2026-11-01 (signer names anonymized); openPetition was re-cut on
+2026-12-16 after its card markup changed. When a registry changes its
+markup, refresh the fixture and these tests show exactly what broke.
 """
 
 import json
@@ -44,21 +45,18 @@ def test_openpetition_parses_every_card() -> None:
         _fixture("openpetition_listing.html"), region="bund", observed_at=NOW
     )
 
-    assert len(listings) == 3
+    assert len(listings) == 4
     first = listings[0]
-    assert first.title.startswith("Für den Erhalt einer sicheren")
+    assert first.title.startswith("Schützt die Kunst vor KI")
     assert first.url.startswith("https://www.openpetition.de/petition/online/")
-    assert first.external_id == (
-        "fuer-den-erhalt-einer-sicheren-individuellen-geburtshilfe-"
-        "stoppt-den-neuen-hebammenhilfevertrag-2"
-    )
+    assert first.external_id == "schuetzt-die-kunst-vor-ki-deinestimmefuerechtestimmen"
     assert first.kind is ActionKind.PETITION
     assert first.status is ListingStatus.OPEN
     assert first.region == "bund"
     assert first.locality == "Deutschland"
-    assert first.closes_on == date(2026, 11, 30)
-    assert first.support.count == 548_769
-    assert first.source_labels == ("Gesundheit",)
+    assert first.closes_on == date(2027, 1, 10)
+    assert first.support.count == 322_695
+    assert first.source_labels == ("Kultur",)
 
 
 def test_openpetition_reads_partner_signatures_separately() -> None:
@@ -67,32 +65,40 @@ def test_openpetition_reads_partner_signatures_separately() -> None:
     )
 
     veto = listings[1]
-    assert veto.support.count == 434_881
-    assert veto.support.partner_count == 40_942
+    assert veto.support.count == 436_409
+    assert veto.support.partner_count == 40_952
     assert listings[0].support.partner_count is None
 
 
-def test_openpetition_card_without_days_left_is_not_assumed_open() -> None:
-    html = _fixture("openpetition_listing.html").replace("petition-days-left", "x")
+def test_openpetition_ended_petition_is_closed_despite_its_date() -> None:
+    """Ended cards show their past end date in the same place as running ones."""
+    listings = openpetition.parse_listing_page(
+        _fixture("openpetition_listing.html"), region="dresden", observed_at=NOW
+    )
 
-    listings = openpetition.parse_listing_page(html, region="bund", observed_at=NOW)
-
-    assert all(item.status is ListingStatus.UNKNOWN for item in listings)
-    assert all(item.closes_on is None for item in listings)
+    ended = listings[2]
+    assert ended.status is ListingStatus.CLOSED
+    assert ended.closes_on == date(2023, 2, 11)
+    assert ended.support.count == 864
 
 
 def test_openpetition_card_past_collection_is_closed() -> None:
     """Region pages list ended petitions too, counting days since the end."""
-    html = (
-        _fixture("openpetition_listing.html")
-        .replace(' title="Montag, 30. November 2026"', "")
-        .replace("29 Tage", "346 Tage")
+    listings = openpetition.parse_listing_page(
+        _fixture("openpetition_listing.html"), region="dresden", observed_at=NOW
     )
 
-    first = openpetition.parse_listing_page(html, region="dresden", observed_at=NOW)[0]
+    past = listings[3]
+    assert past.status is ListingStatus.CLOSED
+    assert past.closes_on is None
 
-    assert first.status is ListingStatus.CLOSED
-    assert first.closes_on is None
+
+def test_openpetition_card_without_phase_label_is_not_assumed_open() -> None:
+    html = _fixture("openpetition_listing.html").replace("verbleibend", "")
+
+    listings = openpetition.parse_listing_page(html, region="bund", observed_at=NOW)
+
+    assert listings[0].status is ListingStatus.UNKNOWN
 
 
 # --- Beteiligungsportal Sachsen ---------------------------------------------

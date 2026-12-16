@@ -3,12 +3,12 @@
 The region pages (`/region/petition/<Name>`) list running petitions first,
 then ones past collection, paginated with `?seite=N`. Each card carries
 everything needed: title, slug, category, region label, signatures (plus
-"(+N)" collected via partners), and, for running petitions, the exact end
-date in the days-left element's `title`.
+"(+N)" collected via partners), the end date in the countdown's `title` and a
+phase label under it.
 """
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import datetime
 
 from bs4 import BeautifulSoup, Tag
 
@@ -58,8 +58,10 @@ def _parse_card(card: Tag, *, region: str, observed_at: datetime) -> Listing | N
     if href is None or title is None:
         return None
 
-    days_left = card.select_one(".petition-days-left")
-    closes_on = parse_german_long_date(attr_of(days_left, "title"))
+    closes_on = parse_german_long_date(
+        attr_of(card.select_one(".box-bottom-right strong[title]"), "title")
+    )
+    phase = text_of(card.select_one(".box-bottom-right > span"))
     category = text_of(card.select_one(".box-content-top > a"))
     return Listing(
         source_id=SOURCE_ID,
@@ -67,13 +69,13 @@ def _parse_card(card: Tag, *, region: str, observed_at: datetime) -> Listing | N
         url=BASE_URL + href,
         title=title,
         kind=ActionKind.PETITION,
-        status=_status(closes_on, phase=text_of(days_left)),
+        status=_status(phase),
         region=region,
         observed_at=observed_at,
         locality=text_of(card.select_one(".box-header-top-text")),
         closes_on=closes_on,
         support=Support(
-            count=parse_german_int(text_of(card.select_one(".petition-signer-count"))),
+            count=parse_german_int(text_of(card.select_one(".box-bottom-left strong"))),
             partner_count=parse_german_int(
                 text_of(card.select_one('[title="über Partner"]'))
             ),
@@ -82,16 +84,19 @@ def _parse_card(card: Tag, *, region: str, observed_at: datetime) -> Listing | N
     )
 
 
-def _status(closes_on: date | None, *, phase: str | None) -> ListingStatus:
-    """Running petitions carry their end date in the countdown's `title`.
+def _status(phase: str | None) -> ListingStatus:
+    """The label under the countdown tells the phase.
 
-    Region pages also list petitions past collection; their countdown
-    element then counts the other way ("346 Tage seit Sammlung", "347 Tage
-    im Dialog") and has no end date.
+    Running petitions say "verbleibend" (days left). Region pages also list
+    ended ones: "beendet" with their past end date in the same `title` a
+    running one uses, or "seit Sammlung" counting the days since. So the
+    date alone does not mean open.
     """
-    if closes_on is not None:
+    if not phase:
+        return ListingStatus.UNKNOWN
+    if phase == "verbleibend":
         return ListingStatus.OPEN
-    return ListingStatus.CLOSED if phase else ListingStatus.UNKNOWN
+    return ListingStatus.CLOSED
 
 
 class OpenPetitionSource:
