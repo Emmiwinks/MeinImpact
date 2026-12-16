@@ -23,6 +23,8 @@ SOURCE_ID = "eu-have-your-say"
 _BASE_URL = "https://ec.europa.eu/info/law/better-regulation"
 API_URL = f"{_BASE_URL}/brpapi/searchInitiatives"
 DETAIL_URL = _BASE_URL + "/brpapi/groupInitiatives/{id}"
+# Where people browse the open consultations themselves
+PUBLIC_URL = _BASE_URL + "/have-your-say_de"
 ITEM_URL = _BASE_URL + "/have-your-say/initiatives/{id}_de"
 _DATE_FORMAT = "%Y/%m/%d %H:%M:%S"
 

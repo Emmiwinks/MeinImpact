@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quellen · MeinImpact</title>
+  <meta name="description" content="Aus welchen Quellen die Aktionen in MeinImpact kommen, von der EU bis zu deiner Stadt.">
+  <meta name="theme-color" content="#FFF1E3">
+  <link rel="preconnect" href="https://meinimpact-api.fly.dev" crossorigin>
+  <link rel="stylesheet" href="site.css">
+  <style>
+    /* One block per level: name on the left, its sources on the right */
+    .level { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 20px clamp(24px, 5vw, 72px); align-items: start; padding: clamp(28px, 4vw, 44px) 0; border-top: 2px solid var(--ink); }
+    .level:last-child { border-bottom: 2px solid var(--ink); }
+    .level h2 { font-size: clamp(26px, 3vw, 38px); line-height: 1.05; letter-spacing: -0.03em; }
+    .level .chip { margin-top: 12px; }
+    @media (max-width: 860px) { .level { grid-template-columns: 1fr; } }
+
+    .rows .row { grid-template-columns: minmax(0, 1fr); }
+    .row a.row-title { text-decoration: none; }
+    .row a.row-title:hover .name { text-decoration: underline; }
+    .row a.row-title .name::after { content: " ↗"; font-family: var(--text); font-weight: 700; color: var(--muted); }
+
+    /* "Bei dir": the search, then the Land and town it found */
+    .search { position: relative; width: min(100%, 420px); }
+    .search input {
+      width: 100%; font: 800 19px/1.2 var(--text); color: var(--ink); background: var(--stock);
+      border: 2px solid var(--ink); border-radius: 999px; padding: 14px 48px 14px 50px;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='8.5' cy='8.5' r='6' fill='none' stroke='%23101820' stroke-width='2.4'/%3E%3Cpath d='M13 13l5 5' stroke='%23101820' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: 20px center; background-size: 18px 18px;
+    }
+    .search input::placeholder { color: var(--muted); font-weight: 700; }
+    .search input:focus { outline: none; box-shadow: 0 0 0 4px #FFBF3C99; }
+    .search .clear {
+      position: absolute; right: 10px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px;
+      border: 0; border-radius: 50%; background: transparent; color: var(--ink); font: 800 18px/1 var(--text); cursor: pointer;
+    }
+    .search .clear:hover { background: var(--table); }
+    .search ul {
+      position: absolute; left: 0; top: calc(100% + 8px); z-index: 5; min-width: 100%; max-height: 300px; overflow-y: auto;
+      list-style: none; background: var(--stock); border: 2px solid var(--ink); border-radius: 20px; padding: 6px; box-shadow: var(--shadow);
+    }
+    .search li { padding: 10px 14px; border-radius: 14px; font-size: 17px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+    .search li small { font-weight: 500; color: var(--muted); margin-left: 6px; }
+    .search li[aria-selected="true"], .search li:hover { background: var(--table); }
+    .search li.none { cursor: default; font-weight: 500; color: var(--muted); white-space: normal; }
+
+    .found h3 { font-size: clamp(21px, 2.2vw, 26px); margin: clamp(28px, 4vw, 40px) 0 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+    .found h3 .chip { font-family: var(--text); letter-spacing: 0; }
+
+    .ask { margin-top: clamp(28px, 4vw, 44px); font-size: clamp(18px, 1.7vw, 21px); font-weight: 700; }
+    .status { color: var(--muted); font-size: 18px; padding: 28px 0; }
+  </style>
+</head>
+<body>
+  <header class="wrap top">
+    <a class="wordmark" href="./">MeinImpact</a>
+    <nav aria-label="Seite"><a href="./#mitmachen">Beta testen</a><span class="version">Version 0.1 · Beta</span></nav>
+  </header>
+
+  <main class="wrap doc">
+    <h1>Woher die Aktionen kommen</h1>
+
+    <div id="levels" aria-live="polite"><p class="status">Quellen werden geladen …</p></div>
+
+    <p class="ask">Du kennst eine Quelle, die fehlt? <a href="mailto:hallo@meinimpact.de?subject=Quelle%20vorschlagen">Schreib uns gern.</a></p>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 MeinImpact</span>
+      <nav aria-label="Über MeinImpact">
+        <a href="quellen.html" aria-current="page">Quellen</a>
+        <a href="ueber-uns.html">Über uns</a>
+        <a href="impressum.html">Impressum</a>
+        <a href="datenschutz.html">Datenschutz</a>
+        <a href="https://github.com/Emmiwinks/MeinImpact" rel="noopener">Code auf GitHub</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script>
+  (function () {
+    'use strict';
+
+    var API = new URLSearchParams(location.search).get('api') || 'https://meinimpact-api.fly.dev';
+    // What each kind of registry carries
+    var KINDS = {
+      rat: 'Anstehende Entscheidungen im Stadtrat, in Ausschüssen und Ortschaftsräten',
+      beteiligung: 'Beteiligungen, Umfragen und Planauslegungen von Land und Kommunen',
+      petition: 'Petitionen von Bürger:innen',
+      konsultation: 'Öffentliche Konsultationen zu neuen EU-Regeln'
+    };
+    var LEVELS = { kommune: 'Stadt / Gemeinde', kreis: 'Landkreis', land: 'Bundesland', bund: 'Bund', eu: 'EU' };
+    // Always shown; everything narrower waits for a search
+    var WIDE = { eu: true, bund: true };
+    var NONE = 'Noch nicht dabei. Gefragte Orte kommen als Erstes dazu.';
+    // "Not there" waits until this much is typed and the typing pauses
+    var NONE_LETTERS = 3, NONE_PAUSE_MS = 900;
+
+    var levels = document.getElementById('levels');
+    var places = [], byKey = {}, sources = [], findable = [];
+    var input, clear, listbox, found;
+    var chosen = null, matches = [], active = -1, pause = null;
+
+    function el(tag, cls, text) {
+      var node = document.createElement(tag);
+      if (cls) node.className = cls;
+      if (text) node.textContent = text;
+      return node;
+    }
+
+    function fold(text) { return text.toLocaleLowerCase('de').normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+
+    function describe(source, place) {
+      if (source.name === 'WeAct') return 'Petitionen auf der Plattform von Campact';
+      if (source.kind !== 'petition') return KINDS[source.kind] || '';
+      if (place.level === 'bund') return 'Bundesweite Petitionen und Petitionen an den Bundestag';
+      return 'Petitionen aus ' + (place.level === 'land' ? 'ganz ' : '') + place.name;
+    }
+
+    function card(place) {
+      var rows = el('ul', 'rows');
+      sources.forEach(function (source) {
+        if (source.place !== place.key) return;
+        var li = el('li', 'row');
+        var title = el('a', 'row-title');
+        title.href = source.url;
+        title.rel = 'noopener';
+        title.appendChild(el('span', 'name', source.name));
+        title.appendChild(el('span', 'row-sub', describe(source, place)));
+        li.appendChild(title);
+        rows.appendChild(li);
+      });
+      return rows;
+    }
+
+    function block(heading, chip, body) {
+      var section = el('section', 'level');
+      var head = el('div');
+      head.appendChild(el('h2', null, heading));
+      if (chip) head.appendChild(el('span', 'chip', chip));
+      section.appendChild(head);
+      section.appendChild(body);
+      return section;
+    }
+
+    // ── "Bei dir" ──
+    function searchBox() {
+      var wrap = el('div');
+      var search = el('div', 'search');
+      var label = el('label', 'visually-hidden', 'Ort suchen');
+      label.htmlFor = 'place';
+      input = el('input');
+      input.id = 'place';
+      input.type = 'text';
+      input.placeholder = 'Ort suchen';
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      input.setAttribute('role', 'combobox');
+      input.setAttribute('aria-autocomplete', 'list');
+      input.setAttribute('aria-expanded', 'false');
+      input.setAttribute('aria-controls', 'places');
+      clear = el('button', 'clear', '×');
+      clear.type = 'button';
+      clear.hidden = true;
+      clear.setAttribute('aria-label', 'Suche leeren');
+      listbox = el('ul');
+      listbox.id = 'places';
+      listbox.hidden = true;
+      listbox.setAttribute('role', 'listbox');
+      listbox.setAttribute('aria-label', 'Orte');
+      search.appendChild(label);
+      search.appendChild(input);
+      search.appendChild(clear);
+      search.appendChild(listbox);
+      found = el('div', 'found');
+      wrap.appendChild(search);
+      wrap.appendChild(found);
+
+      input.addEventListener('input', function () { chosen = null; clear.hidden = !input.value; suggest(false); });
+      input.addEventListener('blur', function () { clearTimeout(pause); open(false); });
+      input.addEventListener('keydown', keys);
+      clear.addEventListener('click', function () { choose(null); input.focus(); });
+      return wrap;
+    }
+
+    // The chosen place and every wider one below Bund, widest first
+    function showFound() {
+      found.textContent = '';
+      if (!chosen) return;
+      var chain = [];
+      for (var p = chosen; p && !WIDE[p.level]; p = byKey[p.parent]) chain.unshift(p);
+      chain.forEach(function (place) {
+        var h3 = el('h3', null, place.name);
+        h3.appendChild(el('span', 'chip', LEVELS[place.level]));
+        found.appendChild(h3);
+        found.appendChild(card(place));
+      });
+    }
+
+    function open(show) {
+      listbox.hidden = !show;
+      input.setAttribute('aria-expanded', show ? 'true' : 'false');
+      if (!show) { active = -1; input.removeAttribute('aria-activedescendant'); }
+    }
+
+    function sayNone() {
+      listbox.textContent = '';
+      listbox.appendChild(el('li', 'none', NONE));
+      open(true);
+    }
+
+    // Matches while typing; "not there" only after a pause, or right away on Enter
+    function suggest(now) {
+      clearTimeout(pause);
+      var query = fold(input.value.trim());
+      if (!query) { matches = []; open(false); return; }
+      matches = findable.filter(function (p) { return fold(p.name).indexOf(query) >= 0; });
+      matches.sort(function (a, b) {
+        return (fold(a.name).indexOf(query) === 0 ? 0 : 1) - (fold(b.name).indexOf(query) === 0 ? 0 : 1) ||
+          a.name.localeCompare(b.name, 'de');
+      });
+      if (!matches.length) {
+        open(false);
+        if (now) sayNone();
+        else if (query.length >= NONE_LETTERS) pause = setTimeout(sayNone, NONE_PAUSE_MS);
+        return;
+      }
+      listbox.textContent = '';
+      matches.forEach(function (place, i) {
+        var li = el('li', null, place.name);
+        li.id = 'place-' + i;
+        li.setAttribute('role', 'option');
+        li.appendChild(el('small', null, LEVELS[place.level]));
+        li.addEventListener('mousedown', function (e) { e.preventDefault(); choose(place); });
+        listbox.appendChild(li);
+      });
+      active = 0;
+      mark();
+      open(true);
+    }
+
+    function mark() {
+      Array.prototype.forEach.call(listbox.children, function (li, i) {
+        li.setAttribute('aria-selected', i === active ? 'true' : 'false');
+      });
+      if (active >= 0) {
+        input.setAttribute('aria-activedescendant', 'place-' + active);
+        listbox.children[active].scrollIntoView({ block: 'nearest' });
+      }
+    }
+
+    function keys(e) {
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && matches.length) {
+        e.preventDefault();
+        if (listbox.hidden) { suggest(true); return; }
+        active = (active + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length;
+        mark();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (matches.length && !listbox.hidden) choose(matches[active]);
+        else if (input.value.trim()) suggest(true);
+      } else if (e.key === 'Escape') {
+        clearTimeout(pause);
+        open(false);
+      }
+    }
+
+    function choose(place) {
+      chosen = place;
+      input.value = place ? place.name : '';
+      clear.hidden = !place;
+      matches = [];
+      open(false);
+      showFound();
+    }
+
+    function render() {
+      levels.textContent = '';
+      ['eu', 'bund'].forEach(function (level) {
+        places.forEach(function (place) {
+          if (place.level !== level) return;
+          var heading = level === 'eu' ? 'Europäische Union' : place.name;
+          levels.appendChild(block(heading, LEVELS[level], card(place)));
+        });
+      });
+      levels.appendChild(block('Bei dir vor Ort', null, searchBox()));
+    }
+
+    fetch(API + '/v1/sources')
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (json) {
+        places = json.places;
+        sources = json.sources;
+        places.forEach(function (p) { byKey[p.key] = p; });
+        findable = places.filter(function (p) { return !WIDE[p.level]; });
+        render();
+      })
+      .catch(function () {
+        levels.textContent = '';
+        levels.appendChild(el('p', 'status', 'Die Liste lädt gerade nicht. Versuch es später noch mal.'));
+      });
+  })();
+  </script>
+</body>
+</html>
