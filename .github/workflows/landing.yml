@@ -18,6 +18,14 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      # Browsers and Cloudflare cache site.css for hours. A new page with the
+      # old stylesheet breaks its layout, so the link carries the CSS hash.
+      - name: Stamp stylesheet version
+        run: |
+          v=$(sha256sum landing/site.css | cut -c1-10)
+          sed -i "s|href=\"site.css\"|href=\"site.css?v=$v\"|" landing/*.html
+          if grep -l 'href="site.css"' landing/*.html; then echo "unstamped stylesheet link" >&2; exit 1; fi
+
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
