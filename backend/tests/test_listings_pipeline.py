@@ -190,7 +190,7 @@ async def test_openpetition_pages_until_no_new_petitions() -> None:
 
     listings = await source.fetch(observed_at=NOW)
 
-    assert len(listings) == 3
+    assert len(listings) == 4
     assert pages_requested == ["1", "2"]
     assert source.name == "openpetition:dresden"
 
