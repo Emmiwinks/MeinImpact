@@ -18,6 +18,9 @@ from meinimpact.infrastructure.listings.collector import collect
 from meinimpact.infrastructure.listings.http import CrawlPolicy, PoliteHttpClient
 from meinimpact.infrastructure.listings.model import ListingStatus
 from meinimpact.infrastructure.listings.source import ListingSource
+from meinimpact.infrastructure.listings.sources.eu_citizens_initiative import (
+    EuCitizensInitiativeSource,
+)
 from meinimpact.infrastructure.listings.sources.eu_have_your_say import (
     EuHaveYourSaySource,
 )
@@ -259,6 +262,34 @@ async def test_eu_pages_until_the_api_reports_the_last_page() -> None:
 
     assert pages == ["0", "1"]
     assert len(listings) == 6
+
+
+async def test_eci_reads_the_list_then_each_initiative() -> None:
+    index = json.loads((FIXTURES / "eci_list.json").read_text(encoding="utf-8"))
+    detail = json.loads((FIXTURES / "eci_detail.json").read_text(encoding="utf-8"))
+    requested: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(403)  # what the register answers
+        requested.append(request.url.path)
+        if "/search/" in request.url.path:
+            return httpx.Response(200, json=index)
+        return httpx.Response(200, json=detail)
+
+    source = EuCitizensInitiativeSource(_http(httpx.MockTransport(handler)))
+
+    listings = await source.fetch(observed_at=NOW)
+
+    assert requested == [
+        "/core/api/register/search/ONGOING/DE/0/50",
+        "/core/api/register/details/2026/000009",
+        "/core/api/register/details/2026/000007",
+    ]
+    assert [listing.external_id for listing in listings] == [
+        "2026/000009",
+        "2026/000007",
+    ]
 
 
 async def test_weact_reads_index_then_each_petition_page() -> None:

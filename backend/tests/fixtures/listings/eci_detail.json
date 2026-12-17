@@ -1,0 +1,51 @@
+{
+ "id": 9186,
+ "comRegNum": "ECI(2026)000009",
+ "status": "ONGOING",
+ "registrationDate": "17/07/2026",
+ "deadline": "13/11/2027",
+ "startCollectionDate": "13/11/2026",
+ "linguisticVersions": [
+  {
+   "original": true,
+   "languageCode": "EN",
+   "title": "All On Board - For your right to citizenship without borders",
+   "objectives": "<p>The EU should close the gap between its aim that “the Union shall observe the principle of the equality of its citizens, who shall receive equal attention…” (Art. 9 TEU) and the reality that it addresses only a privileged minority of European citizens, fuelling anti-EU extremism. This ECI demands an all-of-society approach for a democratic Europe, resting on education and universal suffrage.</p><p>Every EU citizen and legal resident has the right to:</p><p>Learn about European rights, values and participation in the EU, in addition to their national civic education;</p><p>Experience participation in a European exchange program through a once-in-a-lifetime opportunity;</p><p>Have their results recognised and validated back home and across the EU through academic, technical, vocational and transversal qualifications treated equally.</p><p>At 16, everyone receives a Statute on European Citizenship bringing this new right to their attention. States should have flexibility to apply the EU law creating this right, subject to monitoring. The Commission provides support measures. Cooperation is established beyond the EU and with international organisations.</p><p>Legal basis</p><p>Articles 21 and 25 (TFEU) (EU citizenship); Articles 43, 53 and 62 (Internal market); Articles 165 and 166 (Education and training)</p>",
+   "annexText": "<p>The idea that people across Europe should truly enjoy their rights only becomes meaningful when everyone understands those rights, has the opportunity to exercise them, and experiences their benefits in everyday life. With the Erasmus programme now approaching its 40th anniversary, it’s high time to democratise European citizenship and mobility. This and other programmes have allowed millions of young people to broaden their horizons, create European networks and improve their life chances. It’s been a great success. Yet these advantages are enjoyed by a relatively privileged 30% at most wi</p>",
+   "supportLink": "https://eci.ec.europa.eu/069/public/?lg=en"
+  },
+  {
+   "original": false,
+   "languageCode": "DE",
+   "title": "Alle dabei – Für Ihr Recht auf eine Bürgerschaft ohne Grenzen",
+   "objectives": "<p>Die EU soll die Lücke schließen zwischen ihrem Ziel, „in ihrem gesamten Handeln den Grundsatz der Gleichheit ihrer Bürgerinnen und Bürger [zu achten], denen ein gleiches Maß an Aufmerksamkeit … zuteil wird“ (Artikel 9 EUV) und der Wirklichkeit, in der sie sich nur an eine privilegierte Minderheit der europäischen Bevölkerung richtet, wodurch extreme Anti-EU-Ansichten erstarken. Wir fordern einen gesamtgesellschaftlichen Ansatz für ein demokratisches Europa, der auf Bildung und dem allgemeinen Wahlrecht beruht.</p><p>Alle EU-Bürgerinnen und -Bürger und sich hier legal aufhaltenden Personen haben das Recht,</p><p>zusätzlich zu ihrer nationalen politischen Bildung über europäische Rechte und Werte sowie über die Teilhabe in der EU zu lernen,</p><p>als einmalige Gelegenheit an einem europäischen Austauschprogramm teilzunehmen und</p><p>ihre akademischen, beruflichen, technischen, und bereichsübergreifenden Qualifikationen sowohl zuhause als auch EU-weit anerkennen zu lassen.</p><p>Mit 16&nbsp;Jahren sollen alle ein Statut der Unionsbürgerschaft erhalten, in dem sie über dieses Recht informiert werden. Die Staaten sollten bei der Einrichtung dieses Rechts mithilfe des EU-Rechts flexibel sein können und überwacht werden. Die Kommission wird Unterstützung leisten. Auch über die EU-Grenzen hinaus soll es Kooperationen geben, u.&nbsp;a. mit internationalen Organisationen.</p><p>Rechtsgrundlage</p><p>Artikel&nbsp;21 und 25 (AEUV) (Unionsbürgerschaft) Artikel&nbsp;43, 53 und 62 (Binnenmarkt) Artikel&nbsp;165 und 166 (Allgemeine und berufliche Bildung)</p>",
+   "annexText": "<p>Die Menschen in Europa können ihre Rechte erst dann voll ausschöpfen, wenn alle sie verstehen, sie ausüben und ihre Vorteile im Alltag erleben können. Das Erasmus-Programm besteht bald seit 40 Jahren– höchste Zeit also, die europäische Bürgerschaft und Mobilität zu demokratisieren. Durch dieses und andere Programme hatten bereits Millionen junger Menschen die Möglichkeit, ihren Horizont zu erweitern, europäische Netzwerke zu schaffen und ihre Chancen im Leben zu verbessern. Es ist ein voller Erfolg. Und dennoch profitieren davon nur etwa 30&nbsp;% der Bevölkerung – der privilegierte Teil, d</p>",
+   "supportLink": "https://eci.ec.europa.eu/069/public/?lg=de"
+  }
+ ],
+ "categories": [
+  {
+   "categoryType": "EDU"
+  },
+  {
+   "categoryType": "EMPL"
+  },
+  {
+   "categoryType": "JUST"
+  }
+ ],
+ "sosReport": {
+  "totalSignatures": 1199,
+  "onlineSosUpdateDate": "17/12/2026 21:10",
+  "entry": [
+   {
+    "countryCodeType": "ES",
+    "total": 77
+   },
+   {
+    "countryCodeType": "DE",
+    "total": 134
+   }
+  ]
+ }
+}
