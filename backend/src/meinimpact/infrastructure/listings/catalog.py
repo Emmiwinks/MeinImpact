@@ -24,9 +24,14 @@ from meinimpact.infrastructure.geo.plz import PlzIndex
 from meinimpact.infrastructure.listings.http import PoliteHttpClient
 from meinimpact.infrastructure.listings.source import DetailReader, ListingSource
 from meinimpact.infrastructure.listings.sources import (
+    eu_citizens_initiative,
     eu_have_your_say,
     openpetition,
     weact,
+)
+from meinimpact.infrastructure.listings.sources.eu_citizens_initiative import (
+    EuCitizensInitiativeDetailReader,
+    EuCitizensInitiativeSource,
 )
 from meinimpact.infrastructure.listings.sources.eu_have_your_say import (
     EuHaveYourSayDetailReader,
@@ -71,6 +76,7 @@ SOURCE_NAMES: Mapping[str, str] = {
     openpetition.SOURCE_ID: "openPetition",
     **{land.portal.source_id: land.portal.name for land in PORTAL_LANDS if land.portal},
     eu_have_your_say.SOURCE_ID: "EU-Kommission: Ihre Meinung zählt",
+    eu_citizens_initiative.SOURCE_ID: "Europäische Bürgerinitiative",
     weact.SOURCE_ID: "WeAct",
     **{
         body.source_id: f"Ratsinformationssystem {body.locality}"
@@ -83,8 +89,9 @@ SOURCE_NAMES: Mapping[str, str] = {
 class PublicSource:
     """One registry as meinimpact.de lists it: where people can look
     themselves. `kind` says what it carries (petition, beteiligung, rat,
-    konsultation); the page words it. `instance` is the configured source's
-    `name` in `default_sources`, so a test can hold the two lists together."""
+    konsultation, buergerinitiative); the page words it. `instance` is the
+    configured source's `name` in `default_sources`, so a test can hold the
+    two lists together."""
 
     instance: str
     place: str
@@ -142,6 +149,15 @@ def public_sources(
         if place.level is covered.Level.EU:
             found.append(
                 PublicSource(
+                    eu_citizens_initiative.SOURCE_ID,
+                    place.key,
+                    SOURCE_NAMES[eu_citizens_initiative.SOURCE_ID],
+                    "buergerinitiative",
+                    eu_citizens_initiative.PUBLIC_URL,
+                )
+            )
+            found.append(
+                PublicSource(
                     eu_have_your_say.SOURCE_ID,
                     place.key,
                     SOURCE_NAMES[eu_have_your_say.SOURCE_ID],
@@ -190,6 +206,7 @@ def default_sources(http: PoliteHttpClient) -> list[ListingSource]:
             for land in PORTAL_LANDS
             if land.portal
         ),
+        EuCitizensInitiativeSource(http),
         EuHaveYourSaySource(http),
         WeActSource(http),
         *(OParlSource(http, body) for body in OPARL_BODIES),
@@ -251,6 +268,7 @@ def default_detail_readers(http: PoliteHttpClient) -> dict[str, DetailReader]:
     """
     return {
         openpetition.SOURCE_ID: OpenPetitionDetailReader(http),
+        eu_citizens_initiative.SOURCE_ID: EuCitizensInitiativeDetailReader(http),
         eu_have_your_say.SOURCE_ID: EuHaveYourSayDetailReader(http),
         weact.SOURCE_ID: WeActDetailReader(http),
         **{body.source_id: OParlDetailReader(http, body) for body in OPARL_BODIES},

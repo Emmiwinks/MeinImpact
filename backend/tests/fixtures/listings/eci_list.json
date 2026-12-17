@@ -1,0 +1,31 @@
+{
+ "recordsFound": 2,
+ "entries": [
+  {
+   "id": 9186,
+   "pubRegNum": "ECI(2026)000009",
+   "year": "2026",
+   "number": "000009",
+   "status": "ONGOING",
+   "languageCode": "DE",
+   "title": "Alle dabei – Für Ihr Recht auf eine Bürgerschaft ohne Grenzen",
+   "totalSupporters": 1199,
+   "supportLink": "https://eci.ec.europa.eu/069/public/?lg=de",
+   "latestUpdateDate": "16/12/2026 16:20",
+   "lastCall": false
+  },
+  {
+   "id": 9167,
+   "pubRegNum": "ECI(2026)000007",
+   "year": "2026",
+   "number": "000007",
+   "status": "ONGOING",
+   "languageCode": "DE",
+   "title": "Vernetzung der Natur durch die Schaffung europäischer Biodiversitätskorridore",
+   "totalSupporters": 13850,
+   "supportLink": "https://eci.ec.europa.eu/063/public/?lg=de",
+   "latestUpdateDate": "09/12/2026 09:22",
+   "lastCall": false
+  }
+ ]
+}

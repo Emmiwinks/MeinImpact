@@ -16,6 +16,7 @@ from meinimpact.infrastructure.listings.model import (
     ListingStatus,
 )
 from meinimpact.infrastructure.listings.sources import (
+    eu_citizens_initiative,
     eu_have_your_say,
     openpetition,
     sachsen_beteiligung,
@@ -252,6 +253,77 @@ def test_eu_falls_back_to_short_title_without_german_translation() -> None:
     listings, _ = eu_have_your_say.parse_search_page(payload, observed_at=NOW)
 
     assert listings[0].title.startswith("States considered to be applying CORSIA")
+
+
+# --- European Citizens' Initiative (cut 2026-12-17) -------------------------
+
+
+def test_eci_lists_ongoing_initiatives_by_year_and_number() -> None:
+    payload = json.loads(_fixture("eci_list.json"))
+
+    assert eu_citizens_initiative.parse_list(payload) == [
+        ("2026", "000009"),
+        ("2026", "000007"),
+    ]
+
+
+def test_eci_reads_an_initiative_in_german_with_deadline_and_signatures() -> None:
+    payload = json.loads(_fixture("eci_detail.json"))
+    observed = datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
+
+    listing = eu_citizens_initiative.parse_initiative(
+        payload, year="2026", number="000009", observed_at=observed
+    )
+
+    assert listing is not None
+    assert listing.external_id == "2026/000009"
+    assert listing.title.startswith("Alle dabei")
+    assert listing.url == "https://eci.ec.europa.eu/069/public/?lg=de"
+    assert listing.kind is ActionKind.PETITION
+    assert listing.status is ListingStatus.OPEN
+    assert listing.region == "eu"
+    assert (listing.opens_on, listing.closes_on) == (
+        date(2026, 11, 13),
+        date(2027, 11, 13),
+    )
+    assert listing.support.count == 1199
+    assert listing.support.goal == 1_000_000
+    assert listing.summary and "<p>" not in listing.summary
+
+
+def test_eci_past_its_deadline_is_closed() -> None:
+    payload = json.loads(_fixture("eci_detail.json"))
+    after = datetime(2027, 11, 14, 12, 0, tzinfo=UTC)
+
+    listing = eu_citizens_initiative.parse_initiative(
+        payload, year="2026", number="000009", observed_at=after
+    )
+
+    assert listing is not None and listing.status is ListingStatus.CLOSED
+
+
+def test_eci_without_german_version_uses_the_original() -> None:
+    payload = json.loads(_fixture("eci_detail.json"))
+    payload["linguisticVersions"] = [
+        v for v in payload["linguisticVersions"] if v["languageCode"] != "DE"
+    ]
+
+    listing = eu_citizens_initiative.parse_initiative(
+        payload, year="2026", number="000009", observed_at=NOW
+    )
+
+    assert listing is not None
+    assert listing.title.startswith("All On Board")
+    assert listing.url.endswith("lg=en")
+
+
+def test_eci_text_joins_objectives_and_annex() -> None:
+    payload = json.loads(_fixture("eci_detail.json"))
+
+    text = eu_citizens_initiative.parse_initiative_text(payload)
+
+    assert text is not None and "\n\n" in text
+    assert "<p>" not in text
 
 
 # --- WeAct ------------------------------------------------------------------
