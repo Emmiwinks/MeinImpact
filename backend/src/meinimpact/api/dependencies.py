@@ -16,6 +16,9 @@ from meinimpact.infrastructure.council.postgres_council_repository import (
     PostgresCouncilRepository,
 )
 from meinimpact.infrastructure.database import Database
+from meinimpact.infrastructure.demand.postgres_place_request_repository import (
+    PostgresPlaceRequestRepository,
+)
 from meinimpact.infrastructure.feedback.postgres_feedback_repository import (
     PostgresFeedbackRepository,
 )
@@ -140,6 +143,13 @@ def get_usage_repository(
 ) -> PostgresUsageRepository:
     """Returns the PostgreSQL-backed anonymous usage counters."""
     return PostgresUsageRepository(session)
+
+
+def get_place_request_repository(
+    session: AsyncSession = Depends(get_db_session),
+) -> PostgresPlaceRequestRepository:
+    """Returns the new-place demand queue."""
+    return PostgresPlaceRequestRepository(session)
 
 
 def get_feedback_repository(

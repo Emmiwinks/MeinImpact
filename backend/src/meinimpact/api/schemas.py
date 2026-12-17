@@ -71,6 +71,13 @@ class LocationResponse(BaseModel):
     coverage: str
 
 
+class RequestedPlace(BaseModel):
+    """A Kreis people asked for that has no place file yet."""
+
+    kreis: str
+    name: str
+
+
 # ── Admin ─────────────────────────────────────────────────────────────────────
 
 

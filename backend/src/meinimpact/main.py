@@ -19,6 +19,7 @@ from meinimpact.api.routes import (
     letters,
     location,
     opportunities,
+    places,
     sources,
     usage,
 )
@@ -142,6 +143,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(opportunities.router)
     app.include_router(letters.router)
     app.include_router(location.router)
+    app.include_router(places.router)
     app.include_router(usage.router)
     app.include_router(feedback.router)
     app.include_router(admin.router)

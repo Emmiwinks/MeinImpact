@@ -303,6 +303,18 @@ class UsageCountRecord(Base):
     count: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
+class PlaceRequestRecord(Base):
+    """Demand for a Kreis without local coverage: how often, first and last
+    Berlin day. No PLZ, no user, no device."""
+
+    __tablename__ = "place_requests"
+
+    kreis: Mapped[str] = mapped_column(Text, primary_key=True)
+    requests: Mapped[int] = mapped_column(Integer, nullable=False)
+    first_requested_on: Mapped[date] = mapped_column(Date, nullable=False)
+    last_requested_on: Mapped[date] = mapped_column(Date, nullable=False)
+
+
 class NewsItemRecord(Base):
     """Persistent civic news item record."""
 
