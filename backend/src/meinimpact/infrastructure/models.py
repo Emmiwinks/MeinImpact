@@ -305,8 +305,7 @@ class UsageCountRecord(Base):
 
 class PlaceRequestRecord(Base):
     """Demand for a Kreis without local coverage: how often, first and last
-    Berlin day, and the day it went to the new-place task. No PLZ, no user,
-    no device."""
+    Berlin day. No PLZ, no user, no device."""
 
     __tablename__ = "place_requests"
 
@@ -314,7 +313,6 @@ class PlaceRequestRecord(Base):
     requests: Mapped[int] = mapped_column(Integer, nullable=False)
     first_requested_on: Mapped[date] = mapped_column(Date, nullable=False)
     last_requested_on: Mapped[date] = mapped_column(Date, nullable=False)
-    sent_on: Mapped[date | None] = mapped_column(Date, nullable=True)
 
 
 class NewsItemRecord(Base):

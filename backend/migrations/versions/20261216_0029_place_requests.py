@@ -1,8 +1,8 @@
 """Demand queue for new places (#57).
 
 `place_requests` counts, per Kreis without local coverage, how often a PLZ
-there was looked up, on which Berlin days first and last, and when the
-Kreis went to the new-place task. Nothing about who asked.
+there was looked up and on which Berlin days first and last. Nothing
+about who asked.
 """
 
 from collections.abc import Sequence
@@ -23,7 +23,6 @@ def upgrade() -> None:
         sa.Column("requests", sa.Integer(), nullable=False),
         sa.Column("first_requested_on", sa.Date(), nullable=False),
         sa.Column("last_requested_on", sa.Date(), nullable=False),
-        sa.Column("sent_on", sa.Date(), nullable=True),
     )
 
 

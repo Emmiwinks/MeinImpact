@@ -3,8 +3,8 @@
 The app asks once, when the PLZ is entered, and keeps the answer on the
 device; afterwards it only ever sends the Kreis. The PLZ travels in the
 body, so the access log never shows it, and nothing here stores it. A Kreis
-without local coverage is counted for the new-place queue, without the PLZ
-or anything about the caller (services/new_places.py).
+without local coverage is counted for new places, without the PLZ or
+anything about the caller (services/new_places.py).
 """
 
 import logging

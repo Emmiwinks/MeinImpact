@@ -1,27 +1,16 @@
-"""The new-place demand queue in Postgres (`place_requests`).
+"""Demand for new places in Postgres (`place_requests`).
 
 One row per Kreis without local coverage: a running count and two Berlin
-days. Sending a Kreis to the new-place task claims its row first, so two
-machines never start the same place twice.
+days. Nothing about who asked.
 """
 
-from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import func, select, update
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from meinimpact.infrastructure.models import PlaceRequestRecord
-
-
-@dataclass(frozen=True, slots=True)
-class PlaceRequest:
-    kreis: str
-    requests: int
-    first_requested_on: date
-    last_requested_on: date
-    sent_on: date | None
 
 
 class PostgresPlaceRequestRepository:
@@ -48,61 +37,13 @@ class PostgresPlaceRequestRepository:
             )
         )
 
-    async def waiting(self, limit: int) -> list[str]:
-        """Kreise not sent yet, most asked for first, then the oldest."""
+    async def most_requested(self) -> list[str]:
+        """Every Kreis ever asked for, most asked for first, then the oldest."""
         rows = await self._session.execute(
-            select(PlaceRequestRecord.kreis)
-            .where(PlaceRequestRecord.sent_on.is_(None))
-            .order_by(
+            select(PlaceRequestRecord.kreis).order_by(
                 PlaceRequestRecord.requests.desc(),
                 PlaceRequestRecord.first_requested_on,
                 PlaceRequestRecord.kreis,
             )
-            .limit(limit)
         )
         return list(rows.scalars())
-
-    async def sent_on(self, day: date) -> int:
-        rows = await self._session.execute(
-            select(func.count()).where(PlaceRequestRecord.sent_on == day)
-        )
-        return int(rows.scalar_one())
-
-    async def claim(self, kreis: str, day: date) -> bool:
-        """Marks the Kreis sent; False when another machine got there first."""
-        result = await self._session.execute(
-            update(PlaceRequestRecord)
-            .where(
-                PlaceRequestRecord.kreis == kreis,
-                PlaceRequestRecord.sent_on.is_(None),
-            )
-            .values(sent_on=day)
-            .returning(PlaceRequestRecord.kreis)
-        )
-        return result.scalar_one_or_none() is not None
-
-    async def release(self, kreis: str) -> None:
-        """Puts a Kreis back in the queue after its start failed."""
-        await self._session.execute(
-            update(PlaceRequestRecord)
-            .where(PlaceRequestRecord.kreis == kreis)
-            .values(sent_on=None)
-        )
-
-    async def all(self) -> list[PlaceRequest]:
-        rows = await self._session.execute(
-            select(PlaceRequestRecord).order_by(
-                PlaceRequestRecord.sent_on.is_(None).desc(),
-                PlaceRequestRecord.requests.desc(),
-            )
-        )
-        return [
-            PlaceRequest(
-                r.kreis,
-                r.requests,
-                r.first_requested_on,
-                r.last_requested_on,
-                r.sent_on,
-            )
-            for r in rows.scalars()
-        ]
