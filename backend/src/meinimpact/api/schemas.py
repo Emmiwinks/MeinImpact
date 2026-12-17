@@ -174,6 +174,8 @@ class OpportunityResponse(BaseModel):
     reichweite: str | None
     umkreis: AreaResponse | None
     bundle: BundleResponse | None = None
+    # Taking part needs an account at the source (EU Login)
+    needs_login: bool = False
 
     @classmethod
     def from_domain(
@@ -205,6 +207,7 @@ class OpportunityResponse(BaseModel):
             ),
             id=opportunity.id,
             source_org=opportunity.source_org,
+            needs_login=opportunity.needs_login,
             source_url=opportunity.source_url,
             kind=opportunity.kind,
             status=opportunity.status,

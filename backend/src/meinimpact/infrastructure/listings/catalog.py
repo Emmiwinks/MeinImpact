@@ -93,6 +93,11 @@ SOURCE_NAMES: Mapping[str, str] = {
 }
 
 
+# Registries where taking part needs an account: the Commission's portal
+# asks for an EU Login before any feedback
+NEEDS_LOGIN: frozenset[str] = frozenset({eu_have_your_say.SOURCE_ID})
+
+
 @dataclass(frozen=True, slots=True)
 class PublicSource:
     """One registry as meinimpact.de lists it: where people can look

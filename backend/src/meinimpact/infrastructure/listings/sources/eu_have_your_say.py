@@ -3,6 +3,11 @@
 Uses the JSON API behind the portal's own search page. Titles come in all
 EU languages; the German one is used, falling back to the English short
 title.
+
+Feedback rounds (a call for evidence, a draft act, an adopted proposal)
+take a few written lines. Full public consultations are long
+questionnaires that few people finish, so they are left out. Either way
+the portal asks for an EU Login (catalog.NEEDS_LOGIN).
 """
 
 from collections.abc import Mapping
@@ -27,6 +32,8 @@ DETAIL_URL = _BASE_URL + "/brpapi/groupInitiatives/{id}"
 PUBLIC_URL = _BASE_URL + "/have-your-say_de"
 ITEM_URL = _BASE_URL + "/have-your-say/initiatives/{id}_de"
 _DATE_FORMAT = "%Y/%m/%d %H:%M:%S"
+# Open public consultations: long questionnaires, not a few lines
+QUESTIONNAIRE_STAGES = frozenset({"OPC_LAUNCHED"})
 
 
 def parse_search_page(
@@ -35,16 +42,20 @@ def parse_search_page(
     """Returns the page's listings and whether it was the last page."""
     page = payload["initiativeResultDtoPage"]
     listings = [
-        _parse_initiative(item, observed_at=observed_at) for item in page["content"]
+        _parse_initiative(item, observed_at=observed_at)
+        for item in page["content"]
+        if _current(item).get("frontEndStage") not in QUESTIONNAIRE_STAGES
     ]
     return listings, bool(page["last"])
 
 
+def _current(item: Mapping[str, Any]) -> Mapping[str, Any]:
+    return next((s for s in item.get("currentStatuses", []) if s.get("isCurrent")), {})
+
+
 def _parse_initiative(item: Mapping[str, Any], *, observed_at: datetime) -> Listing:
     initiative_id = str(int(item["id"]))
-    current: Mapping[str, Any] = next(
-        (s for s in item.get("currentStatuses", []) if s.get("isCurrent")), {}
-    )
+    current = _current(item)
     return Listing(
         source_id=SOURCE_ID,
         external_id=initiative_id,
