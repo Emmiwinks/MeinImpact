@@ -31,13 +31,12 @@ openssl req -new -newkey rsa:2048 -nodes -keyout dist.key -out dist.csr \
 
 developer.apple.com > **Certificates > +** > **Apple Distribution** >
 upload `dist.csr` > download `distribution.cer`. Then bundle key and
-certificate into one file. The old encryption options are needed because
+certificate into one file. `-legacy` is needed because
 macOS can't read OpenSSL 3's default:
 
 ```bash
 openssl x509 -inform DER -in distribution.cer -out dist.pem
-openssl pkcs12 -export -inkey dist.key -in dist.pem -out dist.p12 \
-  -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1
+openssl pkcs12 -export -legacy -inkey dist.key -in dist.pem -out dist.p12
 ```
 
 It asks for a password; that is `IOS_DIST_CERT_PASSWORD` below. If Git

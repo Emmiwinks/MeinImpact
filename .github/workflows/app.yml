@@ -346,6 +346,10 @@ jobs:
           KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
           KEYCHAIN_PASSWORD="$(uuidgen)"
           echo "$CERT_BASE64" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          # Fingerprints only, to compare with the local files if the
+          # import fails; neither reveals the certificate or password.
+          echo "p12 $(shasum -a 256 < "$RUNNER_TEMP/dist.p12" | cut -c1-12)," \
+            "password $(printf %s "$CERT_PASSWORD" | shasum -a 256 | cut -c1-12)"
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
           security set-keychain-settings -lut 21600 "$KEYCHAIN"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
