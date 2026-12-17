@@ -23,10 +23,11 @@ enum LocalCoverage {
   String? get note => switch (this) {
         local => null,
         land => 'Aus deiner Stadt oder deinem Landkreis haben wir noch '
-            'keine Themen, nur aus deinem Bundesland, Deutschland und der '
-            'EU. Unterstütze uns gern, damit wir weiter wachsen können.',
-        none => 'Aus deiner Gegend und deinem Bundesland haben wir noch '
-            'keine Themen, nur aus Deutschland und der EU. Unterstütze uns '
-            'gern, damit wir weiter wachsen können.',
+            'keine Themen. Wir schauen in den nächsten Tagen, was es dort '
+            'gibt. Bis dahin siehst du dein Bundesland, Deutschland und '
+            'die EU.',
+        none => 'Aus deiner Gegend haben wir noch keine Themen. Wir schauen '
+            'in den nächsten Tagen, was es dort gibt. Bis dahin siehst du '
+            'Deutschland und die EU.',
       };
 }
