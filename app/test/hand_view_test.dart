@@ -154,6 +154,12 @@ void main() {
       );
     });
 
+    test('a card that needs an account says so last', () {
+      final eu = _o('eu', place: 'Europäische Kommission', needsLogin: true);
+
+      expect(factChips(eu, now), ['Europäische Kommission', 'Anmeldung nötig']);
+    });
+
     test('the personal sentence is the first reason', () {
       expect(
         whyLine(
@@ -1165,9 +1171,11 @@ Opportunity _o(
   List<String> districts = const [],
   int everyday = 3,
   OpportunityBundle? bundle,
+  bool needsLogin = false,
 }) =>
     Opportunity(
       bundle: bundle,
+      needsLogin: needsLogin,
       id: id,
       sourceOrg: 'WeAct',
       sourceUrl: 'https://example.org/$id',
