@@ -1,0 +1,87 @@
+{
+ "data": [
+  {
+   "_id": "bce7740c403f9d3668424430",
+   "type": "petition",
+   "status": "publish",
+   "title": "Offener Brief der Bildungsaktivist*innen: Die Bildungsministerkonferenz muss jetzt handeln!",
+   "name": "bildungsministerkonferenz",
+   "createdAt": "2026-12-11T13:44:08.608Z",
+   "signatureCount": 189840,
+   "initiativeStatus": "active",
+   "success": false,
+   "hidden": false,
+   "tag": {
+    "title": "Bildung"
+   },
+   "targets": [
+    {
+     "name": "An die Präsidentin der Bildungsministerkonferenz, Staatsministerin Anna Stolz, sowie an alle Bildungsministerinnen und Bildungsminister, Senatorinnen und Senatoren der Länder"
+    }
+   ]
+  },
+  {
+   "_id": "6aba42929590bcd67e8f7758",
+   "type": "petition",
+   "status": "publish",
+   "title": "Die Stolpersteine in Heidenau müssen erhalten bleiben!",
+   "name": "stolpersteine",
+   "createdAt": "2026-09-28T10:33:54.419Z",
+   "signatureCount": 126241,
+   "initiativeStatus": "active",
+   "success": false,
+   "hidden": false,
+   "tag": {
+    "title": "Demokratie"
+   },
+   "targets": [
+    {
+     "name": "Demokratische Fraktionen des Stadtrats Heidenau"
+    }
+   ]
+  },
+  {
+   "_id": "57860d2c4d5bddcd8f61c450",
+   "type": "petition",
+   "status": "publish",
+   "title": "Pflege\"reform\" bitte überdenken",
+   "name": "pflegereform-bitte-ueberdenken",
+   "createdAt": "2026-11-20T00:14:18.779Z",
+   "signatureCount": 5,
+   "initiativeStatus": "active",
+   "success": false,
+   "hidden": false,
+   "tag": {
+    "title": "Behindertenrechte"
+   },
+   "targets": [
+    {
+     "name": "An den Deutschen Bundestag und die Bundesregierung"
+    }
+   ]
+  },
+  {
+   "_id": "68f75d9a5b8b38bcdeda72ea",
+   "type": "petition",
+   "status": "publish",
+   "title": "Wir sind die Töchter und das ist unsere Antwort, Friedrich Merz! #WirSindDieTöchter",
+   "name": "toechter",
+   "createdAt": "2025-10-21T10:16:58.536Z",
+   "signatureCount": 254018,
+   "initiativeStatus": "active",
+   "success": false,
+   "hidden": false,
+   "tag": {
+    "title": "Demokratie"
+   },
+   "targets": [
+    {
+     "name": "Bundeskanzler Friedrich Merz"
+    }
+   ]
+  }
+ ],
+ "meta": {
+  "totalCount": 4
+ }
+}

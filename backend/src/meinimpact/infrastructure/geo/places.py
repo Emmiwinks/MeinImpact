@@ -110,6 +110,14 @@ class PlaceIndex:
         """The Kreis's name, e.g. "Landkreis Wittenberg" for 15091."""
         return self._kreis_names.get(kreis)
 
+    def kreis_named(self, name: str) -> str | None:
+        """The AGS of the Kreis called `name` ("Landkreis Wittenberg", or
+        bare "Wittenberg" when only one Kreis has that bare name)."""
+        if name in self._kreise:
+            return self._kreise[name]
+        found = self._bare_kreise.get(_bare(name), set())
+        return next(iter(found)) if len(found) == 1 else None
+
     def kreis_of(self, name: str, gebiet: str = "") -> str | None:
         """The Kreis AGS of the one municipality called `name` within
         `gebiet`; None when there is none or more than one.

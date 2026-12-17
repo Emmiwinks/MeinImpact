@@ -1,0 +1,153 @@
+{
+ "data": [
+  {
+   "_id": "6b0e91eaf12dcdc71889dc7e",
+   "type": "initiative",
+   "status": "publish",
+   "title": "Mannheim: Böllerfreies Silvester – Bürgerentscheid ermöglichen!",
+   "subtitle": " ",
+   "location": {
+    "country": "DE",
+    "level": "locality",
+    "name": "Mannheim"
+   },
+   "name": "mannheim-boellerfrei",
+   "summary": " Jedes Jahr an Silvester das gleiche Bild: verängstigte Tiere, überfüllte Notaufnahmen, Feinstaubwolken über der Stadt. Das Bürgerbegehren „Mannheim böllerfrei“ fordert: Böller sind an Silvester und Neujahr in allen bewohnten Gebieten Mannheims nicht mehr erlaubt!\n",
+   "createdAt": "2026-12-01T09:22:50.556Z",
+   "updatedAt": "2026-12-15T14:34:23.305Z",
+   "initiativeStatuses": {
+    "first-collection": "active"
+   },
+   "initiativeType": "buergerbegehren",
+   "optionalFields": {
+    "counter": "signature",
+    "startDate": true,
+    "endDate": true,
+    "signatureTarget": true
+   },
+   "signatureCounts": {
+    "first-collection": 0
+   },
+   "signatureTargets": {
+    "first-collection": 20000
+   },
+   "stage": "first-collection",
+   "success": false,
+   "hidden": false
+  },
+  {
+   "_id": "6a46834e91c603f8a5fbabc7",
+   "type": "initiative",
+   "status": "publish",
+   "title": "Hamburg: Demokratie schützen und stärken",
+   "subtitle": " ",
+   "location": {
+    "country": "DE",
+    "level": "level1",
+    "name": "Hamburg"
+   },
+   "name": "hamburg",
+   "summary": "Die Mehrheit der Bürgerschaft will die Regeln für Volksentscheide verschärfen – heimlich, still und leise, mitten im parlamentarischen Alltag. Das Ziel: Es soll für uns Bürger:innen künftig schwerer werden, gegen Entscheidungen der Politik unsere Stimme zu erheben. Das lassen wir nicht zu. Daher haben wir zwei Volksinitiativen gestartet und bitten Dich um zwei Unterschriften (auf Papier!)",
+   "createdAt": "2026-07-02T15:27:10.575Z",
+   "updatedAt": "2026-12-17T16:33:40.701Z",
+   "initiativeStatuses": {
+    "first-collection": "active"
+   },
+   "initiativeType": "volksinitiative",
+   "optionalFields": {
+    "counter": "signature",
+    "startDate": true,
+    "endDate": true,
+    "signatureTarget": true
+   },
+   "signatureCounts": {
+    "first-collection": 11473
+   },
+   "signatureTargets": {
+    "first-collection": 13000
+   },
+   "stage": "first-collection",
+   "success": false,
+   "hidden": false
+  },
+  {
+   "_id": "605db5b3b73aa0001d3f964e",
+   "type": "initiative",
+   "status": "publish",
+   "title": "Radentscheid Groß-Gerau",
+   "subtitle": "Für eine umweltfreundliche und nachhaltige Mobilität",
+   "location": {
+    "country": "DE",
+    "level": "locality",
+    "name": "Groß-Gerau"
+   },
+   "name": "radentscheid-gg",
+   "summary": "Unser Radentscheid für einen umfassenden Ausbau des Radverkehrs in Groß-Gerau: Die Stadt muss ihrer Verantwortung gerecht werden und ihre Bemühungen und Investitionen um ein Vielfaches erhöht um ein bequemes und vor allem sicheres Radfahren in Groß-Gerau zu ermöglichen.",
+   "createdAt": "2021-03-26T10:21:39.566Z",
+   "updatedAt": "2023-05-22T19:06:33.559Z",
+   "initiativeStatuses": {
+    "first-collection": "active"
+   },
+   "initiativeType": "buergerbegehren",
+   "optionalFields": {
+    "counter": "none",
+    "endDate": true,
+    "signatureTarget": true,
+    "startDate": true
+   },
+   "signatureCounts": {
+    "support": 0,
+    "first-collection": 0,
+    "second-collection": 0
+   },
+   "signatureTargets": {
+    "support": 0,
+    "first-collection": 1910,
+    "second-collection": 0
+   },
+   "stage": "first-collection",
+   "success": false
+  },
+  {
+   "_id": "60b9dfe29ef261001d437b8c",
+   "type": "initiative",
+   "status": "publish",
+   "title": "Klimaentscheid MannheimZero",
+   "subtitle": "Unterschreibe jetzt für ein klimaneutrales Mannheim bis 2030!",
+   "location": {
+    "country": "DE",
+    "level": "locality",
+    "name": "Mannheim"
+   },
+   "name": "MannheimZero",
+   "summary": "Mit unserem Bürger*innenbegehren wollen wir Mannheim bis 2030 klimaneutral machen. Dafür brauchen wir deine Unterschrift!",
+   "createdAt": "2021-06-04T08:10:10.273Z",
+   "updatedAt": "2026-06-09T07:44:18.605Z",
+   "initiativeStatuses": {
+    "first-collection": "ended"
+   },
+   "initiativeType": "einwohnerinnen-antrag",
+   "optionalFields": {
+    "counter": "none",
+    "endDate": true,
+    "signatureTarget": true,
+    "startDate": true
+   },
+   "signatureCounts": {
+    "first-collection": 0
+   },
+   "signatureTargets": {
+    "first-collection": 2500
+   },
+   "stage": "first-collection",
+   "success": false,
+   "hidden": false,
+   "endDates": {
+    "first-collection": "2022-04-30T00:00:00.000Z"
+   }
+  }
+ ],
+ "meta": {
+  "totalCount": 4
+ }
+}
