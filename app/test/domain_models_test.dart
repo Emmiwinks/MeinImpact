@@ -17,6 +17,7 @@ Opportunity _opportunity({
   int? supportCount,
   int? everyday,
   int? accessible,
+  bool login = false,
 }) {
   return Opportunity(
     id: id,
@@ -38,6 +39,7 @@ Opportunity _opportunity({
     supportCount: supportCount,
     everydayRelevance: everyday,
     accessibility: accessible,
+    needsLogin: login,
   );
 }
 
@@ -72,9 +74,11 @@ void main() {
         'support_goal': null,
         'support_count_as_of': '2026-11-01T12:00:00Z',
         'first_seen_at': '2026-11-01T12:00:00Z',
+        'needs_login': true,
       });
 
       expect(opportunity.kind, OpportunityKind.publicDisplay);
+      expect(opportunity.needsLogin, isTrue);
       expect(opportunity.isAnnounced, isTrue);
       expect(opportunity.region, 'dresden');
       expect(opportunity.organizer, 'Landeshauptstadt Dresden');
@@ -106,6 +110,7 @@ void main() {
       });
 
       expect(opportunity.kind, OpportunityKind.other);
+      expect(opportunity.needsLogin, isFalse);
       expect(opportunity.isAnnounced, isFalse);
       expect(opportunity.districts, isEmpty);
       expect(opportunity.affectedTags, isEmpty);
@@ -605,6 +610,14 @@ void main() {
       expect(_opportunity().appeal, 0.5);
       expect(_opportunity(everyday: 5, accessible: 5).appeal, 1.0);
       expect(_opportunity(everyday: 1, accessible: 1).appeal, 0.0);
+    });
+
+    test('a login to create first costs appeal, never below zero', () {
+      expect(
+        _opportunity(everyday: 5, accessible: 5, login: true).appeal,
+        0.75,
+      );
+      expect(_opportunity(everyday: 1, accessible: 1, login: true).appeal, 0.0);
     });
   });
 }

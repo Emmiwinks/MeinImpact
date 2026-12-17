@@ -150,6 +150,7 @@ class Opportunity {
     this.supportGoal,
     this.everydayRelevance,
     this.accessibility,
+    this.needsLogin = false,
   });
 
   factory Opportunity.fromJson(Map<String, Object?> json) {
@@ -180,6 +181,7 @@ class Opportunity {
       supportGoal: json['support_goal'] as int?,
       everydayRelevance: json['everyday_relevance'] as int?,
       accessibility: json['accessibility'] as int?,
+      needsLogin: json['needs_login'] as bool? ?? false,
       districts: _strings(json['districts']),
       lebenslagen: _strings(json['lebenslagen']),
       geld: [
@@ -250,14 +252,22 @@ class Opportunity {
   // everyday life, and how quickly a layperson grasps it.
   final int? everydayRelevance;
   final int? accessibility;
+  // Taking part needs an account at the source first (the EU's "Have your
+  // say" asks for an EU Login): said on the card, and it costs appeal.
+  final bool needsLogin;
   final DateTime firstSeenAt;
+
+  /// What an account to create first costs a card's [appeal]: about two
+  /// steps on one of the 1-5 scores.
+  static const loginAppealCost = 0.25;
 
   /// 0.0-1.0: how easy and close to everyday life this card is. Unscored
   /// opportunities count as average (0.5).
   double get appeal {
     final everyday = everydayRelevance ?? 3;
     final easy = accessibility ?? 3;
-    return (everyday + easy - 2) / 8;
+    final base = (everyday + easy - 2) / 8;
+    return needsLogin ? (base - loginAppealCost).clamp(0.0, 1.0) : base;
   }
 
   /// Whole days until participation closes (0 = today), or null when there
