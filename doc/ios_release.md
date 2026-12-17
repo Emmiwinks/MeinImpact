@@ -4,6 +4,7 @@ How a build gets from `main` to iPhones. On every push to `main` that
 touches `app/`, CI builds a signed app on a macOS runner and uploads it to
 App Store Connect, where it shows up in TestFlight. No Mac is needed.
 
+- Name: Mein Impact
 - Bundle ID: `de.meinimpact.app`, SKU `meinimpact`
 - iPhone only, portrait only
 - Build number: the CI run number, shared with Android
@@ -15,9 +16,8 @@ repository** (e.g. `C:\Users\PCUser\keys\ios`) and in your password manager.
 
 ## 1. Team ID
 
-developer.apple.com > **Account > Membership details > Team ID** (10
-characters). It goes into `app/ios/ExportOptions.plist` and the Xcode
-project in place of `TEAM_ID`. It is not secret.
+`V6F2ZR773J`, set in `app/ios/ExportOptions.plist` and the Xcode project.
+It is not secret.
 
 ## 2. Distribution certificate
 
@@ -26,7 +26,7 @@ Create a private key and a signing request in Git Bash:
 ```bash
 cd /c/Users/PCUser/keys/ios
 openssl req -new -newkey rsa:2048 -nodes -keyout dist.key -out dist.csr \
-  -subj "/emailAddress=meinimpact.app@gmail.com/CN=MeinImpact/C=DE"
+  -subj "/CN=Mein Impact/C=DE"
 ```
 
 developer.apple.com > **Certificates > +** > **Apple Distribution** >
