@@ -63,8 +63,9 @@ from meinimpact.infrastructure.listings.model import Listing
 
 # Not bumped when anlass moved to its own call (2026-11-23): the user chose
 # not to re-enrich the whole pool for it, so only new or changed listings
-# get the new reason line.
-ENRICHMENT_VERSION = "14"
+# get the new reason line. 15 (2026-12-17): statements are answered by
+# quoting the agreed one, not "links"/"rechts" (see `build_werte_prompt`).
+ENRICHMENT_VERSION = "15"
 
 
 _MAX_DETAIL_CHARS = 4000
@@ -77,7 +78,10 @@ _MAX_GELD = 2
 _MAX_ANLASS_CHARS = 140
 _SCORE_RANGE = range(1, 6)
 _AUSSAGE_KEYS = tuple(WERTE_AUSSAGEN)
-_SIDES = {"links": -1.0, "rechts": 1.0}
+# A quoted statement must share this many leading letters with one side
+# (or all of its own, if shorter but at least _MIN_QUOTE_LETTERS)
+_MIN_QUOTE_MATCH = 20
+_MIN_QUOTE_LETTERS = 10
 _DIRECTIONS = {"mehr": 1, "weniger": -1}
 
 # The model answers with a covered place's key, or says it lies elsewhere
@@ -423,7 +427,7 @@ def build_werte_prompt(listing: Listing, enrichment: Enrichment) -> str:
     on almost every card (Bund 36/38, Dresden 26/60 in the first full run),
     alone it stays selective (Bund 20/37, Dresden 4/59 on the same cards)."""
     aussagen_list = "\n".join(
-        f"{number}. LINKS: {left}\n   RECHTS: {right}"
+        f"{number}. a) {left}\n   b) {right}"
         for number, (left, right) in enumerate(WERTE_AUSSAGEN.values(), start=1)
     )
     return f"""Du arbeitest für eine neutrale deutsche Civic-Tech-App. Bewerte die
@@ -431,7 +435,8 @@ Beteiligungsmöglichkeit unten und antworte nur mit JSON in genau dieser Struktu
 
 {{"dafuer": "<ein Satz>", "streit": "streit" | "einig",
   "aussagen": [
-    {{"nr": <1-8>, "warum": "<halber Satz>", "dafuer_ist": "links" | "rechts"}}
+    {{"nr": <1-8>, "warum": "<halber Satz>",
+     "zustimmung": "<Aussage a oder b, wörtlich>"}}
   ]}}
 
 dafuer: Wofür ist, wer hier mitmacht und dafür ist? Ein Satz. Bei Petitionen
@@ -448,8 +453,8 @@ aussagen: Welche Aussagenpaare unten sagen direkt voraus, ob jemand für den
 Satz aus "dafuer" ist? Nur wenn die Aussage den Kern trifft, nicht wenn sie
 nur thematisch verwandt ist. Meistens passt keins, höchstens 2. Für jedes
 Paar: erst "warum" (wer würde den Satz aus "dafuer" unterstützen, und
-warum), dann "dafuer_ist": "links", wenn eher Menschen, die der linken
-Aussage zustimmen, den Satz aus "dafuer" unterstützen, sonst "rechts".
+warum), dann "zustimmung": die Aussage dieses Paars (a oder b), der
+diese Unterstützer zustimmen, wörtlich abgeschrieben.
 Bei "einig" fast immer [].
 {aussagen_list}
 
@@ -594,18 +599,57 @@ def _lebenslagen(value: object) -> dict[str, str]:
 
 
 def _werte(value: object) -> dict[str, float]:
-    """Statement number (1-8) and side -> questionnaire key and its sign, at
-    most `_MAX_AUSSAGEN`, the first answer per statement winning."""
+    """Statement number (1-8) and the quoted statement -> questionnaire key
+    and its sign, at most `_MAX_AUSSAGEN`, the first answer per statement
+    winning."""
     werte: dict[str, float] = {}
     for item in value if isinstance(value, list) else ():
         if not isinstance(item, dict) or len(werte) == _MAX_AUSSAGEN:
             continue
-        number, side = item.get("nr"), _SIDES.get(_text(item.get("dafuer_ist")))
-        if isinstance(number, bool) or not isinstance(number, int) or side is None:
+        number = item.get("nr")
+        if isinstance(number, bool) or not isinstance(number, int):
             continue
-        if 1 <= number <= len(_AUSSAGE_KEYS):
-            werte.setdefault(_AUSSAGE_KEYS[number - 1], side)
+        if not 1 <= number <= len(_AUSSAGE_KEYS):
+            continue
+        key = _AUSSAGE_KEYS[number - 1]
+        side = _quoted_side(WERTE_AUSSAGEN[key], _text(item.get("zustimmung")))
+        if side is not None:
+            werte.setdefault(key, side)
     return werte
+
+
+def _quoted_side(pair: tuple[str, str], quote: str | None) -> float | None:
+    """-1 when `quote` is the pair's left statement, +1 for the right one.
+
+    The model once answered "links"/"rechts", and those words carry their
+    political meaning: "wer staatliche Eingriffe ablehnt" came back as
+    "rechts" although the right statement asks for more state control. A
+    quote has no such second meaning. "a"/"b" alone count too."""
+    if not quote:
+        return None
+    quote = quote.strip()
+    letter = quote.strip(")").casefold()
+    if letter in ("a", "b"):
+        return -1.0 if letter == "a" else 1.0
+    said = _letters(quote.removeprefix("a)").removeprefix("b)"))
+    left, right = (_common_prefix(said, _letters(side)) for side in pair)
+    needed = min(_MIN_QUOTE_MATCH, len(said))
+    if needed < _MIN_QUOTE_LETTERS or max(left, right) < needed or left == right:
+        return None
+    return -1.0 if left > right else 1.0
+
+
+def _letters(text: str) -> str:
+    return "".join(char for char in text.casefold() if char.isalnum())
+
+
+def _common_prefix(first: str, second: str) -> int:
+    length = 0
+    for a, b in zip(first, second, strict=False):
+        if a != b:
+            break
+        length += 1
+    return length
 
 
 def _geld(value: object) -> tuple[tuple[str, int], ...]:

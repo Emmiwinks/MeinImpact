@@ -44,7 +44,7 @@ def _relevant(**overrides: Any) -> dict[str, Any]:
         "dafuer": "Am Alten Leipziger Bahnhof entsteht ein neues Quartier.",
         "streit": "streit",
         "aussagen": [
-            {"nr": 7, "warum": "wer Wandel will", "dafuer_ist": "rechts"},
+            {"nr": 7, "warum": "wer Wandel will", "zustimmung": "b"},
         ],
         "geld": [{"bereich": "strassen", "richtung": "mehr"}],
         "anlass": "Der alte Bahnhof liegt seit Jahren brach.",
@@ -97,7 +97,7 @@ def test_werte_prompt_lists_every_statement_pair_and_the_card() -> None:
     prompt = build_werte_prompt(make_listing("x", title="BP 3093"), enrichment)
 
     for number, (left, right) in enumerate(WERTE_AUSSAGEN.values(), start=1):
-        assert f"{number}. LINKS: {left}\n   RECHTS: {right}" in prompt
+        assert f"{number}. a) {left}\n   b) {right}" in prompt
     assert f"Titel: {enrichment.title}" in prompt
     assert "Original: BP 3093" in prompt
 
@@ -214,20 +214,48 @@ def test_statements_become_questionnaire_keys_with_the_supporters_side() -> None
     werte = parse_werte(
         {
             "aussagen": [
-                {"nr": 1, "warum": "Umverteilung", "dafuer_ist": "links"},
-                {"nr": 1, "warum": "doppelt", "dafuer_ist": "rechts"},
-                {"nr": 9, "dafuer_ist": "links"},
-                {"nr": True, "dafuer_ist": "links"},
-                {"nr": "2", "dafuer_ist": "links"},
-                {"nr": 3, "dafuer_ist": "dafuer"},
+                {
+                    "nr": 1,
+                    "warum": "Umverteilung",
+                    "zustimmung": "Der Staat sollte große Vermögen und Einkommen "
+                    "stärker ausgleichen.",
+                },
+                {"nr": 1, "warum": "doppelt", "zustimmung": "b"},
+                {"nr": 9, "zustimmung": "a"},
+                {"nr": True, "zustimmung": "a"},
+                {"nr": "2", "zustimmung": "a"},
+                {"nr": 3, "zustimmung": "rechts"},  # the old answer: no side
                 "6",
-                {"nr": 6, "warum": "Bürgerrechte", "dafuer_ist": "rechts"},
-                {"nr": 8, "warum": "zu viele", "dafuer_ist": "links"},
+                {
+                    "nr": 6,
+                    "warum": "Sicherheit",
+                    "zustimmung": "b) Im Zweifel ist"
+                    " Sicherheit wichtiger als individuelle Freiheiten.",
+                },
+                {"nr": 8, "warum": "zu viele", "zustimmung": "a"},
             ]
         }
     )
 
     assert werte == {"wirtschaft_gleichheit": -1.0, "freiheit_sicherheit": 1.0}
+
+
+def test_the_quote_decides_the_side_not_a_political_label() -> None:
+    # Seen live: reasoning "wer staatliche Eingriffe ablehnt" with the side
+    # "rechts", although the right statement asks for more state control
+    more_control = (
+        "Mehr staatliche Regeln und Kontrolle sind nötig, um Sicherheit und "
+        "Zusammenhalt zu gewährleisten."
+    )
+    less_state = "Der Staat soll so wenig wie möglich in das Leben der Menschen"
+
+    def side(quote: str) -> dict[str, float]:
+        return parse_werte({"aussagen": [{"nr": 5, "zustimmung": quote}]})
+
+    assert side(less_state) == {"freiheit_staat": -1.0}
+    assert side(more_control) == {"freiheit_staat": 1.0}
+    assert side("Im Zweifel") == {}  # too short to tell
+    assert side("Bürgerrechte sind wichtiger") == {}  # another pair's words
 
 
 @pytest.mark.parametrize("aussagen", [[], None, "1 links", {"nr": 1}])
@@ -437,7 +465,7 @@ async def test_relevant_listing_gets_werte_and_anlass_from_own_calls() -> None:
     enrichment = await ListingEnricher(completer).enrich(make_listing("x"), "PDF")
 
     assert len(completer.prompts) == 3
-    assert "LINKS:" in completer.prompts[1]
+    assert "1. a) " in completer.prompts[1]
     assert "PDF" in completer.prompts[2]
     assert enrichment.werte_relevanz == {"wandel_tradition": 1.0}
     assert enrichment.anlass == "Der alte Bahnhof liegt seit Jahren brach."
