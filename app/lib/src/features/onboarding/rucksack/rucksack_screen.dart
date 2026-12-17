@@ -734,11 +734,15 @@ class _RucksackScreenState extends State<RucksackScreen>
     final items = query.isEmpty ? all : searchLebenslagen(query, catalog: all);
     final private = all.where((l) => l.isPrivate).length;
     // Only where the heading leaves a real question open.
+    // Mixed areas show the tags' pocket glyph in the line instead of naming
+    // it, so the line reads "Bei denen mit [glyph] …".
+    final mixed = private > 0 && private < all.length;
     final String? note = private == all.length
-        ? 'Kommt ins Privatfach: wird nirgends angezeigt, bleibt nur bei dir.'
-        : private > 0
-            ? 'Die mit dem Fach-Zeichen kommen ins Privatfach und werden '
-                'nirgends angezeigt.'
+        ? 'Deine Sache, wer davon weiß. Darum sortiert es deine Karten mit, '
+            'steht aber nie auf dem Bildschirm.'
+        : mixed
+            ? ' ist es deine Sache, wer davon weiß. Sie sortieren deine '
+                'Karten mit, stehen aber nie auf dem Bildschirm.'
             : isBeruf
                 ? 'Dein Arbeitsfeld, auch wenn du gerade nicht darin '
                     'arbeitest.'
@@ -760,8 +764,22 @@ class _RucksackScreenState extends State<RucksackScreen>
           ),
           if (note != null) ...[
             const SizedBox(height: MiSpace.xs),
-            Text(
-              note,
+            Text.rich(
+              TextSpan(
+                children: [
+                  if (mixed) ...[
+                    const TextSpan(text: 'Bei denen mit '),
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: Semantics(
+                        label: 'Fach-Zeichen',
+                        child: PocketGlyph(color: colors.onCardMuted, size: 13),
+                      ),
+                    ),
+                  ],
+                  TextSpan(text: note),
+                ],
+              ),
               style: text.labelMedium?.copyWith(
                 color: colors.onCardMuted,
                 fontWeight: FontWeight.w600,
