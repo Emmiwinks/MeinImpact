@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meinimpact/src/app/theme/mi_theme.dart';
 import 'package:meinimpact/src/core/speech/speech_input.dart';
-import 'package:meinimpact/src/features/feed/presentation/widgets/letter_dictation.dart';
+import 'package:meinimpact/src/features/feed/presentation/widgets/letter_notes_field.dart';
 import 'package:meinimpact/src/features/onboarding/consent_screen.dart';
 
 class _FakeSpeech implements SpeechInput {
@@ -49,7 +49,7 @@ Future<TextEditingController> _pump(
     MaterialApp(
       theme: miTheme(Brightness.light),
       home: Scaffold(
-        body: LetterDictation(
+        body: LetterNotesField(
           controller: controller,
           speech: speech,
           enabled: enabled,
@@ -161,6 +161,29 @@ void main() {
   testWidgets('hidden where dictation is not supported', (tester) async {
     await _pump(tester, _FakeSpeech(), supported: false);
     expect(find.byTooltip('Diktieren'), findsNothing);
+    // The field itself stays.
+    expect(find.byType(TextField), findsOneWidget);
+  });
+
+  testWidgets('the microphone sits inside the field', (tester) async {
+    await _pump(tester, _FakeSpeech());
+    final field = tester.getRect(find.byType(TextField));
+    final mic = tester.getRect(find.byTooltip('Diktieren'));
+    expect(field.contains(mic.center), isTrue);
+    // Bottom corner, not centred on a tall field.
+    expect(mic.center.dy, greaterThan(field.center.dy));
+  });
+
+  testWidgets('the counter follows dictated text', (tester) async {
+    final speech = _FakeSpeech();
+    await _pump(tester, speech, text: 'abc', maxLength: 20);
+    expect(find.text('3/20'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Diktieren'));
+    await tester.pump();
+    speech.onWords!('def');
+    await tester.pump();
+    expect(find.text('7/20'), findsOneWidget);
   });
 
   testWidgets('disabled while the letter is drafted, which ends listening',

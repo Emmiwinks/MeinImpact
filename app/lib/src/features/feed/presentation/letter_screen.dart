@@ -12,7 +12,7 @@ import '../domain/opportunity_repository.dart';
 import 'hand/topic_art.dart';
 import 'widgets/ai_mark.dart';
 import 'widgets/done_bar.dart';
-import 'widgets/letter_dictation.dart';
+import 'widgets/letter_notes_field.dart';
 import 'widgets/letter_stance_picker.dart';
 
 /// The letter to the members of a body about to vote on a council decision:
@@ -289,16 +289,7 @@ class _LetterScreenState extends State<LetterScreen> {
               style: muted,
             ),
             const SizedBox(height: MiSpace.md),
-            TextField(
-              controller: _notes,
-              enabled: !streaming,
-              minLines: 3,
-              maxLines: 6,
-              maxLength: 1000,
-              style: textTheme.bodyLarge,
-              textCapitalization: TextCapitalization.sentences,
-            ),
-            LetterDictation(
+            LetterNotesField(
               controller: _notes,
               enabled: !streaming,
               speech: widget.speech,
