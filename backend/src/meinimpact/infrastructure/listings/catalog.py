@@ -26,6 +26,7 @@ from meinimpact.infrastructure.listings.source import DetailReader, ListingSourc
 from meinimpact.infrastructure.listings.sources import (
     eu_citizens_initiative,
     eu_have_your_say,
+    innnit,
     openpetition,
     weact,
 )
@@ -36,6 +37,11 @@ from meinimpact.infrastructure.listings.sources.eu_citizens_initiative import (
 from meinimpact.infrastructure.listings.sources.eu_have_your_say import (
     EuHaveYourSayDetailReader,
     EuHaveYourSaySource,
+)
+from meinimpact.infrastructure.listings.sources.innnit import (
+    InnnitDetailReader,
+    InnnitSource,
+    RegionFor,
 )
 from meinimpact.infrastructure.listings.sources.oparl import (
     OParlBody,
@@ -78,6 +84,7 @@ SOURCE_NAMES: Mapping[str, str] = {
     eu_have_your_say.SOURCE_ID: "EU-Kommission: Ihre Meinung zählt",
     eu_citizens_initiative.SOURCE_ID: "Europäische Bürgerinitiative",
     weact.SOURCE_ID: "WeAct",
+    innnit.SOURCE_ID: "innn.it",
     **{
         body.source_id: f"Ratsinformationssystem {body.locality}"
         for body in OPARL_BODIES
@@ -89,9 +96,9 @@ SOURCE_NAMES: Mapping[str, str] = {
 class PublicSource:
     """One registry as meinimpact.de lists it: where people can look
     themselves. `kind` says what it carries (petition, beteiligung, rat,
-    konsultation, buergerinitiative); the page words it. `instance` is the
-    configured source's `name` in `default_sources`, so a test can hold the
-    two lists together."""
+    konsultation, buergerinitiative, begehren); the page words it.
+    `instance` is the configured source's `name` in `default_sources`, so
+    a test can hold the two lists together."""
 
     instance: str
     place: str
@@ -140,6 +147,16 @@ def public_sources(
                     openpetition.BASE_URL + place.openpetition_path,
                 )
             )
+        if place.level in _BEGEHREN_LEVELS:
+            found.append(
+                PublicSource(
+                    innnit.SOURCE_ID,
+                    place.key,
+                    SOURCE_NAMES[innnit.SOURCE_ID],
+                    "begehren",
+                    f"{innnit.BASE_URL}/",
+                )
+            )
         if place.level is covered.Level.BUND:
             found.append(
                 PublicSource(
@@ -166,6 +183,44 @@ def public_sources(
                 )
             )
     return found
+
+
+# Where Bürger- and Volksbegehren happen
+_BEGEHREN_LEVELS = (covered.Level.LAND, covered.Level.KREIS, covered.Level.KOMMUNE)
+
+
+def innnit_regions(
+    places: Iterable[covered.Place] = covered.ALL, index: PlaceIndex | None = None
+) -> RegionFor:
+    """Maps innn.it's (level, place name) to a covered place. A Land by
+    its name; a Kreis or municipality through the place table, which only
+    answers for a name that is unique in Germany (two Brühls: none). A
+    town without a place of its own counts for its covered Kreis."""
+    known = tuple(places)
+    lands = {p.name: p.key for p in known if p.level is covered.Level.LAND}
+    by_ags = {p.ags: p.key for p in known if len(p.ags) == 5}
+    towns = {
+        (p.name, p.ags[:5]): p.key for p in known if p.level is covered.Level.KOMMUNE
+    }
+    loaded: list[PlaceIndex] = [index] if index else []
+
+    def table() -> PlaceIndex:
+        if not loaded:
+            loaded.append(PlaceIndex.load(PlzIndex.load()))
+        return loaded[0]
+
+    def region_for(level: str, name: str) -> str | None:
+        if level == "level1":
+            return lands.get(name)
+        if level == "level2":
+            kreis = table().kreis_named(name)
+            return by_ags.get(kreis) if kreis else None
+        kreis = table().kreis_of(name)
+        if kreis is None:
+            return None
+        return towns.get((name, kreis)) or by_ags.get(kreis)
+
+    return region_for
 
 
 def portal_coverage(
@@ -209,6 +264,7 @@ def default_sources(http: PoliteHttpClient) -> list[ListingSource]:
         EuCitizensInitiativeSource(http),
         EuHaveYourSaySource(http),
         WeActSource(http),
+        InnnitSource(http, innnit_regions()),
         *(OParlSource(http, body) for body in OPARL_BODIES),
     ]
 
@@ -271,5 +327,6 @@ def default_detail_readers(http: PoliteHttpClient) -> dict[str, DetailReader]:
         eu_citizens_initiative.SOURCE_ID: EuCitizensInitiativeDetailReader(http),
         eu_have_your_say.SOURCE_ID: EuHaveYourSayDetailReader(http),
         weact.SOURCE_ID: WeActDetailReader(http),
+        innnit.SOURCE_ID: InnnitDetailReader(http),
         **{body.source_id: OParlDetailReader(http, body) for body in OPARL_BODIES},
     }

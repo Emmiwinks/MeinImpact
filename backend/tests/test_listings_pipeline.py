@@ -2,7 +2,7 @@
 
 import json
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import httpx
@@ -12,6 +12,7 @@ from meinimpact.infrastructure.listings.catalog import (
     SOURCE_NAMES,
     default_detail_readers,
     default_sources,
+    innnit_regions,
     portal_coverage,
 )
 from meinimpact.infrastructure.listings.collector import collect
@@ -24,6 +25,7 @@ from meinimpact.infrastructure.listings.sources.eu_citizens_initiative import (
 from meinimpact.infrastructure.listings.sources.eu_have_your_say import (
     EuHaveYourSaySource,
 )
+from meinimpact.infrastructure.listings.sources.innnit import InnnitSource
 from meinimpact.infrastructure.listings.sources.openpetition import (
     OpenPetitionScope,
     OpenPetitionSource,
@@ -290,6 +292,41 @@ async def test_eci_reads_the_list_then_each_initiative() -> None:
         "2026/000009",
         "2026/000007",
     ]
+
+
+async def test_innnit_pages_through_the_api_until_the_total() -> None:
+    page = json.loads((FIXTURES / "innnit_initiatives.json").read_text("utf-8"))
+    page["meta"]["totalCount"] = 7
+    offsets: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="<html>app page</html>")
+        offsets.append(request.url.params["offset"])
+        assert request.url.params["type"] == "initiative"
+        return httpx.Response(200, json=page)
+
+    source = InnnitSource(
+        _http(httpx.MockTransport(handler)), lambda level, name: None, page_size=4
+    )
+
+    listings = await source.fetch(observed_at=datetime(2026, 12, 17, tzinfo=UTC))
+
+    assert offsets == ["0", "4"]
+    assert len(listings) == 4  # two recent ones per page
+
+
+def test_innnit_places_map_onto_covered_places() -> None:
+    region_for = innnit_regions()
+
+    assert region_for("level1", "Sachsen") == "sachsen"
+    assert region_for("level1", "Bayern") is None
+    assert region_for("level2", "Landkreis Wittenberg") == "lk-wittenberg"
+    assert region_for("locality", "Dresden") == "dresden"
+    # A town without a place of its own counts for its covered Kreis
+    assert region_for("locality", "Gräfenhainichen") == "lk-wittenberg"
+    # Two Brühls in Germany: no guess
+    assert region_for("locality", "Brühl") is None
 
 
 async def test_weact_reads_index_then_each_petition_page() -> None:

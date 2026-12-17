@@ -114,6 +114,11 @@
 
     function describe(source, place) {
       if (source.name === 'WeAct') return 'Petitionen auf der Plattform von Campact';
+      if (source.kind === 'begehren') {
+        return place.level === 'land'
+          ? 'Volksbegehren und Volksinitiativen, Unterschriften auf Papier'
+          : 'Bürgerbegehren und Einwohneranträge, Unterschriften auf Papier';
+      }
       if (source.kind !== 'petition') return KINDS[source.kind] || '';
       if (place.level === 'bund') return 'Bundesweite Petitionen und Petitionen an den Bundestag';
       return 'Petitionen aus ' + (place.level === 'land' ? 'ganz ' : '') + place.name;

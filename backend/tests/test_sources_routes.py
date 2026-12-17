@@ -35,8 +35,10 @@ def test_public_sources_link_each_registry_most_local_first() -> None:
     assert [(s.place, s.name, s.kind) for s in found] == [
         ("dresden", "Ratsinformationssystem Dresden", "rat"),
         ("dresden", "openPetition", "petition"),
+        ("dresden", "innn.it", "begehren"),
         ("sachsen", "Beteiligungsportal Sachsen", "beteiligung"),
         ("sachsen", "openPetition", "petition"),
+        ("sachsen", "innn.it", "begehren"),
         ("bund", "openPetition", "petition"),
         ("bund", "WeAct", "petition"),
         ("eu", "Europäische Bürgerinitiative", "buergerinitiative"),
@@ -44,7 +46,8 @@ def test_public_sources_link_each_registry_most_local_first() -> None:
     ]
     assert found[0].url == "https://ratsinfo.dresden.de/"
     assert found[1].url == "https://www.openpetition.de/region/petition/Dresden"
-    assert found[2].url == (
+    assert found[2].url == "https://innn.it/"
+    assert found[3].url == (
         "https://buergerbeteiligung.sachsen.de/portal/sachsen/beteiligung/themen"
     )
 

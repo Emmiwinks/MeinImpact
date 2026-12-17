@@ -13,11 +13,13 @@ from pathlib import Path
 from meinimpact.infrastructure.listings.catalog import portal_coverage
 from meinimpact.infrastructure.listings.model import (
     ActionKind,
+    Listing,
     ListingStatus,
 )
 from meinimpact.infrastructure.listings.sources import (
     eu_citizens_initiative,
     eu_have_your_say,
+    innnit,
     openpetition,
     sachsen_beteiligung,
     weact,
@@ -324,6 +326,61 @@ def test_eci_text_joins_objectives_and_annex() -> None:
 
     assert text is not None and "\n\n" in text
     assert "<p>" not in text
+
+
+# --- innn.it (cut 2026-12-17) ------------------------------------------------
+
+DEC_17 = datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
+
+
+def _innnit(
+    region_for: innnit.RegionFor = lambda level, name: None,
+) -> list[Listing]:
+    return innnit.parse_initiatives(
+        json.loads(_fixture("innnit_initiatives.json")),
+        region_for=region_for,
+        observed_at=DEC_17,
+    )
+
+
+def test_innnit_keeps_only_recent_initiatives() -> None:
+    # The 2021 Radentscheid is still "active" on innn.it, but long over
+    listings = _innnit()
+
+    assert [listing.url for listing in listings] == [
+        "https://innn.it/mannheim-boellerfrei",
+        "https://innn.it/hamburg",
+    ]
+
+
+def test_innnit_reads_place_level_type_and_signatures() -> None:
+    asked: list[tuple[str, str]] = []
+
+    def region_for(level: str, name: str) -> str | None:
+        asked.append((level, name))
+        return "mannheim" if name == "Mannheim" else None
+
+    mannheim, hamburg = _innnit(region_for)
+
+    assert asked == [("locality", "Mannheim"), ("level1", "Hamburg")]
+    assert mannheim.region == "mannheim"
+    assert mannheim.locality == "Mannheim"
+    assert mannheim.kind is ActionKind.PETITION
+    assert mannheim.status is ListingStatus.OPEN
+    assert mannheim.source_labels == ("Bürgerbegehren",)
+    assert mannheim.support.goal == 20000
+    assert mannheim.opens_on == date(2026, 12, 1)
+    assert hamburg.region is None  # outside coverage
+    assert hamburg.source_labels == ("Volksinitiative",)
+    assert hamburg.support.count == 11473
+
+
+def test_innnit_page_text_comes_from_the_embedded_post() -> None:
+    text = innnit.parse_page_text(_fixture("innnit_page.html"))
+
+    assert text is not None and "Knallkörpern" in text
+    assert "<p>" not in text
+    assert innnit.parse_page_text("<html>nothing embedded</html>") is None
 
 
 # --- WeAct ------------------------------------------------------------------
