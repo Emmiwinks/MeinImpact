@@ -12,6 +12,9 @@ on:
       - "app/**"
       - "tools/**"
       - ".github/workflows/app.yml"
+  # Started by hand from any branch: tests, then an iOS build straight to
+  # TestFlight (Android only publishes from main).
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -290,16 +293,17 @@ jobs:
   ios:
     # A signed build on every push to main, uploaded to TestFlight once the
     # signing secrets exist (steps in doc/ios_release.md). Like Android,
-    # the pull request into main only checks that it builds.
+    # the pull request into main only checks that it builds. A manual run
+    # (workflow_dispatch) uploads from whatever branch it was started on.
     name: Build iOS release
     needs: test
-    if: github.event_name == 'push' || github.base_ref == 'main'
+    if: github.event_name != 'pull_request' || github.base_ref == 'main'
     runs-on: macos-latest
     defaults:
       run:
         working-directory: app
     env:
-      PUBLISH: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' }}
+      PUBLISH: ${{ github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && github.event_name == 'push') }}
       HAS_IOS_SIGNING: ${{ secrets.IOS_DIST_CERT_P12_BASE64 != '' && secrets.IOS_PROVISION_PROFILE_BASE64 != '' && secrets.APP_STORE_CONNECT_KEY_P8 != '' }}
     steps:
       - name: Check out repository

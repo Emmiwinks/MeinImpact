@@ -83,6 +83,10 @@ and leaves a warning; nothing reaches TestFlight.
 
 ## 6. TestFlight
 
+To upload without going through `main`: GitHub **Actions > App > Run
+workflow**, pick the branch. That runs the tests and sends an iOS build of
+that branch to TestFlight (Android is not touched).
+
 After the first upload, the build appears under **TestFlight** in App Store
 Connect after a few minutes of processing.
 
