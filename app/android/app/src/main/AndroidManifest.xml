@@ -18,7 +18,7 @@
          Keystore-encrypted values could not be read after a restore
          anyway. -->
     <application
-        android:label="MeinImpact"
+        android:label="Mein Impact"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
