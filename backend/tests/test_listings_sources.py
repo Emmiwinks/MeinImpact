@@ -375,6 +375,33 @@ def test_innnit_reads_place_level_type_and_signatures() -> None:
     assert hamburg.support.count == 11473
 
 
+def test_innnit_petitions_keep_recent_ones_with_enough_signatures() -> None:
+    payload = json.loads(_fixture("innnit_petitions.json"))
+
+    listings = innnit.parse_petitions(payload, observed_at=DEC_17)
+
+    # 5 signatures is too few; #WirSindDieTöchter (2025) is too old
+    assert [listing.url for listing in listings] == [
+        "https://innn.it/bildungsministerkonferenz",
+        "https://innn.it/stolpersteine",
+    ]
+    heidenau = listings[1]
+    assert heidenau.region == "bund"  # the enrichment scopes it
+    assert heidenau.summary == "An: Demokratische Fraktionen des Stadtrats Heidenau"
+    assert heidenau.status is ListingStatus.OPEN
+    assert heidenau.support.count == 126241
+    assert heidenau.source_labels == ("Demokratie",)
+
+
+def test_innnit_won_petition_is_closed() -> None:
+    payload = json.loads(_fixture("innnit_petitions.json"))
+    payload["data"][0]["success"] = True
+
+    listings = innnit.parse_petitions(payload, observed_at=DEC_17)
+
+    assert listings[0].status is ListingStatus.CLOSED
+
+
 def test_innnit_page_text_comes_from_the_embedded_post() -> None:
     text = innnit.parse_page_text(_fixture("innnit_page.html"))
 

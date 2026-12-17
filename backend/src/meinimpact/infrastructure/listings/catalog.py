@@ -40,6 +40,7 @@ from meinimpact.infrastructure.listings.sources.eu_have_your_say import (
 )
 from meinimpact.infrastructure.listings.sources.innnit import (
     InnnitDetailReader,
+    InnnitPetitionSource,
     InnnitSource,
     RegionFor,
 )
@@ -150,7 +151,7 @@ def public_sources(
         if place.level in _BEGEHREN_LEVELS:
             found.append(
                 PublicSource(
-                    innnit.SOURCE_ID,
+                    f"{innnit.SOURCE_ID}:begehren",
                     place.key,
                     SOURCE_NAMES[innnit.SOURCE_ID],
                     "begehren",
@@ -161,6 +162,15 @@ def public_sources(
             found.append(
                 PublicSource(
                     weact.SOURCE_ID, place.key, "WeAct", "petition", weact.BASE_URL
+                )
+            )
+            found.append(
+                PublicSource(
+                    f"{innnit.SOURCE_ID}:petitionen",
+                    place.key,
+                    SOURCE_NAMES[innnit.SOURCE_ID],
+                    "petition",
+                    f"{innnit.BASE_URL}/",
                 )
             )
         if place.level is covered.Level.EU:
@@ -265,6 +275,7 @@ def default_sources(http: PoliteHttpClient) -> list[ListingSource]:
         EuHaveYourSaySource(http),
         WeActSource(http),
         InnnitSource(http, innnit_regions()),
+        InnnitPetitionSource(http),
         *(OParlSource(http, body) for body in OPARL_BODIES),
     ]
 

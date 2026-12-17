@@ -25,7 +25,10 @@ from meinimpact.infrastructure.listings.sources.eu_citizens_initiative import (
 from meinimpact.infrastructure.listings.sources.eu_have_your_say import (
     EuHaveYourSaySource,
 )
-from meinimpact.infrastructure.listings.sources.innnit import InnnitSource
+from meinimpact.infrastructure.listings.sources.innnit import (
+    InnnitPetitionSource,
+    InnnitSource,
+)
 from meinimpact.infrastructure.listings.sources.openpetition import (
     OpenPetitionScope,
     OpenPetitionSource,
@@ -314,6 +317,26 @@ async def test_innnit_pages_through_the_api_until_the_total() -> None:
 
     assert offsets == ["0", "4"]
     assert len(listings) == 4  # two recent ones per page
+
+
+async def test_innnit_petitions_read_every_page() -> None:
+    page = json.loads((FIXTURES / "innnit_petitions.json").read_text("utf-8"))
+    page["meta"]["totalCount"] = 9
+    offsets: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="<html>app page</html>")
+        offsets.append(request.url.params["offset"])
+        assert request.url.params["type"] == "petition"
+        return httpx.Response(200, json=page)
+
+    source = InnnitPetitionSource(_http(httpx.MockTransport(handler)), page_size=4)
+
+    listings = await source.fetch(observed_at=datetime(2026, 12, 17, tzinfo=UTC))
+
+    assert offsets == ["0", "4", "8"]
+    assert len(listings) == 6  # two per page pass the filter
 
 
 def test_innnit_places_map_onto_covered_places() -> None:

@@ -1,13 +1,18 @@
-"""innn.it: Bürgerbegehren, Volksbegehren and Einwohneranträge.
+"""innn.it: petitions, and Bürgerbegehren, Volksbegehren, Einwohneranträge.
 
 Reads the JSON API behind innn.it's own pages (no key; its robots.txt is
-the app's HTML page, which our client reads as allow-all). Each initiative
-names its place and level (locality, Kreis or Land), so it maps onto the
-covered places. Signatures are collected on paper: the page offers the
-list to print.
+the app's HTML page, which our client reads as allow-all).
 
-innn.it leaves old initiatives "active" for years (2021 Klimaentscheide
-still are), so only those created within `max_age` count as open.
+Initiatives name their place and level (locality, Kreis or Land), so they
+map onto the covered places. Signatures are collected on paper: the page
+offers the list to print. innn.it leaves old initiatives "active" for
+years (2021 Klimaentscheide still are), so only those created within
+`MAX_AGE` count.
+
+Petitions name no place, only whom they address. They are listed as
+nationwide like openPetition's Bund page; the enrichment scopes each to a
+covered place from its text or drops it. Most have a handful of
+signatures, so only recent ones past `MIN_SIGNATURES` are read.
 """
 
 import json
@@ -32,6 +37,8 @@ SOURCE_ID = "innnit"
 BASE_URL = "https://innn.it"
 LIST_URL = BASE_URL + "/api/v2/posts/initiatives"
 MAX_AGE = timedelta(days=365)
+PETITION_MAX_AGE = timedelta(days=90)
+MIN_SIGNATURES = 500
 # innn.it's levels: Gemeinde/Stadt, Kreis, Land
 LEVELS = ("locality", "level2", "level1")
 TYPE_LABELS: Mapping[str, str] = {
@@ -116,6 +123,67 @@ def _parse_initiative(
     )
 
 
+def parse_petitions(
+    payload: Mapping[str, Any],
+    *,
+    observed_at: datetime,
+    max_age: timedelta = PETITION_MAX_AGE,
+    min_signatures: int = MIN_SIGNATURES,
+) -> list[Listing]:
+    """The page's recent petitions with enough signatures."""
+    listings = []
+    for item in payload.get("data", []):
+        slug = str(item.get("name") or "")
+        title = clean_text(str(item.get("title") or ""))
+        created = _datetime(item.get("createdAt"))
+        count = item.get("signatureCount")
+        if not slug or not title or created is None:
+            continue
+        if item.get("hidden") or item.get("status") != "publish":
+            continue
+        if observed_at - created > max_age or not isinstance(count, int):
+            continue
+        if count < min_signatures:
+            continue
+        open_ = item.get("initiativeStatus") == "active" and not item.get("success")
+        addressed = _targets(item)
+        tag: Mapping[str, Any] = item.get("tag") or {}
+        listings.append(
+            Listing(
+                source_id=SOURCE_ID,
+                external_id=str(item["_id"]),
+                url=f"{BASE_URL}/{quote(slug)}",
+                title=title,
+                kind=ActionKind.PETITION,
+                status=ListingStatus.OPEN if open_ else ListingStatus.CLOSED,
+                region="bund",
+                observed_at=observed_at,
+                organizer="innn.it",
+                summary=f"An: {addressed}" if addressed else None,
+                opens_on=created.date(),
+                support=Support(count=count, goal=item.get("signatureTarget") or None),
+                source_labels=tuple(
+                    label for label in (_text(tag.get("title")),) if label
+                ),
+            )
+        )
+    return listings
+
+
+def _targets(item: Mapping[str, Any]) -> str:
+    """Whom a petition addresses, as innn.it lists them."""
+    names = [
+        clean_text(str(target.get("name") or ""))
+        for target in item.get("targets") or []
+        if isinstance(target, Mapping)
+    ]
+    return "; ".join(name for name in names if name)
+
+
+def _text(value: object) -> str:
+    return clean_text(str(value)) if value else ""
+
+
 def parse_page_text(html: str) -> str | None:
     """The initiative's full text, from the data the page embeds."""
     match = _NEXT_DATA.search(html)
@@ -127,7 +195,9 @@ def parse_page_text(html: str) -> str | None:
         return None
     if not isinstance(post, Mapping):
         return None
-    parts = [
+    addressed = _targets(post)
+    parts = [f"An: {addressed}"] if addressed else []
+    parts += [
         text
         for field in ("summary", "content")
         if (raw := post.get(field))
@@ -146,6 +216,8 @@ def _datetime(value: object) -> datetime | None:
 
 
 class InnnitSource:
+    """The Bürger- and Volksbegehren."""
+
     def __init__(
         self,
         http: PoliteHttpClient,
@@ -165,7 +237,7 @@ class InnnitSource:
 
     @property
     def name(self) -> str:
-        return SOURCE_ID
+        return f"{SOURCE_ID}:begehren"
 
     async def fetch(self, *, observed_at: datetime) -> list[Listing]:
         listings: list[Listing] = []
@@ -184,6 +256,44 @@ class InnnitSource:
                     payload, region_for=self._region_for, observed_at=observed_at
                 )
             )
+            total = int((payload.get("meta") or {}).get("totalCount") or 0)
+            if (page + 1) * self._page_size >= total:
+                break
+        return listings
+
+
+class InnnitPetitionSource:
+    """Recent petitions with enough signatures. The API is not sorted, so
+    every page is read and filtered here."""
+
+    def __init__(
+        self, http: PoliteHttpClient, *, page_size: int = 500, max_pages: int = 10
+    ) -> None:
+        self._http = http
+        self._page_size = page_size
+        self._max_pages = max_pages
+
+    @property
+    def source_id(self) -> str:
+        return SOURCE_ID
+
+    @property
+    def name(self) -> str:
+        return f"{SOURCE_ID}:petitionen"
+
+    async def fetch(self, *, observed_at: datetime) -> list[Listing]:
+        listings: list[Listing] = []
+        for page in range(self._max_pages):
+            response = await self._http.get(
+                LIST_URL,
+                params={
+                    "type": "petition",
+                    "limit": self._page_size,
+                    "offset": page * self._page_size,
+                },
+            )
+            payload = response.json()
+            listings.extend(parse_petitions(payload, observed_at=observed_at))
             total = int((payload.get("meta") or {}).get("totalCount") or 0)
             if (page + 1) * self._page_size >= total:
                 break

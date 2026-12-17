@@ -114,6 +114,7 @@
 
     function describe(source, place) {
       if (source.name === 'WeAct') return 'Petitionen auf der Plattform von Campact';
+      if (source.name === 'innn.it' && source.kind === 'petition') return 'Petitionen von Bürger:innen, ab 500 Unterschriften';
       if (source.kind === 'begehren') {
         return place.level === 'land'
           ? 'Volksbegehren und Volksinitiativen, Unterschriften auf Papier'

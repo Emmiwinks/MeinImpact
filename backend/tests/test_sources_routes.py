@@ -41,6 +41,7 @@ def test_public_sources_link_each_registry_most_local_first() -> None:
         ("sachsen", "innn.it", "begehren"),
         ("bund", "openPetition", "petition"),
         ("bund", "WeAct", "petition"),
+        ("bund", "innn.it", "petition"),
         ("eu", "Europäische Bürgerinitiative", "buergerinitiative"),
         ("eu", "EU-Kommission: Ihre Meinung zählt", "konsultation"),
     ]
