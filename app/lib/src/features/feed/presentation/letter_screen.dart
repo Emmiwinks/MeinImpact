@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_email_sender/flutter_email_sender.dart';
@@ -72,7 +75,8 @@ class _LetterScreenState extends State<LetterScreen> {
   var _stance = LetterStance.open;
   LetterRecipients? _recipients;
   var _recipientsLoading = true;
-  // Selected office addresses; all known ones start selected.
+  // Selected office addresses. None start selected: writing to every
+  // Fraktion is the user's own choice, made with one tap on "Alle".
   final _selected = <String>{};
 
   @override
@@ -87,10 +91,7 @@ class _LetterScreenState extends State<LetterScreen> {
         widget.opportunity.id,
       );
       if (!mounted) return;
-      setState(() {
-        _recipients = recipients;
-        _selected.addAll(recipients.offices.map((o) => o.email).nonNulls);
-      });
+      setState(() => _recipients = recipients);
     } catch (error) {
       // Without recipients the user fills in "An" in the mail app.
       debugPrint('Letter recipients failed: $error');
@@ -138,7 +139,11 @@ class _LetterScreenState extends State<LetterScreen> {
     final EmailSendResult result;
     try {
       result = await widget.sendMail(
-        Email(subject: _subject, body: _letter.text.trim(), recipients: _to),
+        letterEmail(
+          subject: _subject,
+          letter: _letter.text.trim(),
+          recipients: _to,
+        ),
       );
     } on FlutterEmailSenderNotAvailableException {
       if (!mounted) return;
@@ -272,6 +277,11 @@ class _LetterScreenState extends State<LetterScreen> {
                     ? _selected.remove(email)
                     : _selected.add(email),
               ),
+              onToggleAll: (emails) => setState(
+                () => _selected.containsAll(emails)
+                    ? _selected.removeAll(emails)
+                    : _selected.addAll(emails),
+              ),
             ),
             _Divider(color: colors.keyline),
             LetterStancePicker(
@@ -395,7 +405,31 @@ class _LetterScreenState extends State<LetterScreen> {
   }
 }
 
-/// "An": the Fraktion offices (all known addresses pre-selected), and the
+/// The mail handed to the composer. Android mail apps such as Gmail and
+/// Outlook read a plain-text body as HTML and drop its line breaks, so
+/// there the letter goes as HTML with explicit `<br>`. Elsewhere it stays
+/// plain: the iOS `mailto:` fallback would show HTML tags verbatim.
+Email letterEmail({
+  required String subject,
+  required String letter,
+  required List<String> recipients,
+  bool? html,
+}) {
+  final asHtml = html ?? defaultTargetPlatform == TargetPlatform.android;
+  return Email(
+    subject: subject,
+    body: asHtml
+        ? const HtmlEscape(HtmlEscapeMode.element)
+            .convert(letter)
+            .replaceAll('\r\n', '\n')
+            .replaceAll('\n', '<br>')
+        : letter,
+    isHTML: asHtml,
+    recipients: recipients,
+  );
+}
+
+/// "An": the Fraktion offices (none pre-selected), and the
 /// members of the bodies behind them. District and village councils come
 /// with names only for now.
 class _RecipientsSection extends StatelessWidget {
@@ -404,12 +438,14 @@ class _RecipientsSection extends StatelessWidget {
     required this.recipients,
     required this.selected,
     required this.onToggle,
+    required this.onToggleAll,
   });
 
   final bool loading;
   final LetterRecipients? recipients;
   final Set<String> selected;
   final ValueChanged<String> onToggle;
+  final ValueChanged<List<String>> onToggleAll;
 
   @override
   Widget build(BuildContext context) {
@@ -419,11 +455,22 @@ class _RecipientsSection extends StatelessWidget {
     final recipients = this.recipients;
     final offices = recipients?.offices ?? const <FraktionOffice>[];
     final members = recipients?.members ?? const <CouncilMember>[];
+    final emails = offices.map((o) => o.email).nonNulls.toList();
+    final allSelected = selected.containsAll(emails);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('An', style: textTheme.titleMedium),
+        Row(
+          children: [
+            Expanded(child: Text('An', style: textTheme.titleMedium)),
+            if (!loading && emails.length > 1)
+              TextButton(
+                onPressed: () => onToggleAll(emails),
+                child: Text(allSelected ? 'Alle abwählen' : 'Alle auswählen'),
+              ),
+          ],
+        ),
         const SizedBox(height: MiSpace.xs),
         if (loading)
           const Padding(

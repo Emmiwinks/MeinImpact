@@ -1,7 +1,7 @@
 /// Who a letter about a council decision goes to: the members of the bodies
 /// preparing or taking the decision, reached through their Fraktion's
-/// office. Offices come alphabetically from the server and are all
-/// pre-selected; no party comes first by design. District and village
+/// office. Offices come alphabetically from the server and start
+/// unselected; no party comes first by design. District and village
 /// councils come with names only, so [offices] is empty for them.
 class LetterRecipients {
   const LetterRecipients({

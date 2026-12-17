@@ -217,7 +217,8 @@ void main() {
       expect(repository.notes, 'Bitte nicht. Der Radweg fehlt');
     });
 
-    testWidgets('offices are pre-selected and can be unticked', (tester) async {
+    testWidgets('offices start unticked; one or all can be picked',
+        (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: miTheme(Brightness.light),
@@ -252,7 +253,7 @@ void main() {
       final boxes = tester
           .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
           .toList();
-      expect([for (final b in boxes) b.value], [true, false, true]);
+      expect([for (final b in boxes) b.value], [false, false, false]);
       // An office without a known address cannot be ticked
       expect(boxes[1].onChanged, isNull);
       expect(findText('Adresse fehlt noch'), findsOneWidget);
@@ -261,16 +262,23 @@ void main() {
         findsOneWidget,
       );
 
+      List<bool?> ticks() => [
+            for (final b in tester
+                .widgetList<CheckboxListTile>(find.byType(CheckboxListTile)))
+              b.value,
+          ];
+
       await tester.tap(findText('SPD-Fraktion'));
       await tester.pump();
+      expect(ticks(), [false, false, true]);
 
-      expect(
-        tester
-            .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
-            .last
-            .value,
-        isFalse,
-      );
+      await tester.tap(findText('Alle auswählen'));
+      await tester.pump();
+      expect(ticks(), [true, false, true]);
+
+      await tester.tap(findText('Alle abwählen'));
+      await tester.pump();
+      expect(ticks(), [false, false, false]);
     });
 
     group('Mail-App', () {
@@ -315,6 +323,8 @@ void main() {
         );
         await tester.tap(findText('open'));
         await tester.pumpAndSettle();
+        await tester.tap(findText('Alle auswählen'));
+        await tester.pump();
         await tester.ensureVisible(findText('Brief erstellen'));
         await tester.pumpAndSettle();
         await tester.ensureVisible(findText('Brief erstellen'));
@@ -364,6 +374,29 @@ void main() {
 
         expect(find.textContaining('Keine Mail-App gefunden'), findsOneWidget);
       });
+    });
+
+    test('on Android the letter goes as HTML with its line breaks', () {
+      final email = letterEmail(
+        subject: 'Betreff',
+        letter: 'Sehr geehrte Damen und Herren,\n\nA & B <C>\nGrüße',
+        recipients: const ['a@b.de'],
+        html: true,
+      );
+      expect(email.isHTML, isTrue);
+      expect(
+        email.body,
+        'Sehr geehrte Damen und Herren,<br><br>A &amp; B &lt;C&gt;<br>Grüße',
+      );
+
+      final plain = letterEmail(
+        subject: 'Betreff',
+        letter: 'Zeile 1\nZeile 2',
+        recipients: const [],
+        html: false,
+      );
+      expect(plain.isHTML, isFalse);
+      expect(plain.body, 'Zeile 1\nZeile 2');
     });
 
     testWidgets('district councils show names and no addresses',
