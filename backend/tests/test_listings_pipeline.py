@@ -9,6 +9,7 @@ import httpx
 
 from meinimpact.infrastructure.listings import steps
 from meinimpact.infrastructure.listings.catalog import (
+    NEEDS_LOGIN,
     SOURCE_NAMES,
     default_detail_readers,
     default_sources,
@@ -382,6 +383,11 @@ async def test_default_sources_are_uniquely_named() -> None:
 
     assert len(names) == len(set(names))
     assert "openpetition:dresden" in names
+
+
+def test_only_the_eu_portal_needs_a_login() -> None:
+    assert {"eu-have-your-say"} == NEEDS_LOGIN
+    assert set(SOURCE_NAMES) >= NEEDS_LOGIN
 
 
 async def test_every_configured_registry_has_a_display_name() -> None:

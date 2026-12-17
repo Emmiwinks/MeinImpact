@@ -32,7 +32,7 @@ from meinimpact.infrastructure.ai.listing_enricher import (
     Enrichment,
     enrichment_input_hash,
 )
-from meinimpact.infrastructure.listings.catalog import SOURCE_NAMES
+from meinimpact.infrastructure.listings.catalog import NEEDS_LOGIN, SOURCE_NAMES
 from meinimpact.infrastructure.listings.model import Listing
 from meinimpact.infrastructure.models import OpportunityRecord, SupportSnapshotRecord
 
@@ -305,6 +305,7 @@ def _to_domain(record: OpportunityRecord) -> Opportunity:
     return Opportunity(
         id=record.id,
         source_org=SOURCE_NAMES.get(record.source_id, record.source_id),
+        needs_login=record.source_id in NEEDS_LOGIN,
         source_url=record.source_url,
         kind=record.kind,
         status=record.status,

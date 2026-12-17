@@ -70,6 +70,9 @@ class Opportunity:
     # Why it is on the table now, from the source text
     anlass: str | None = None
     bundle: OpportunityBundle | None = None
+    # Taking part needs an account at the source (EU Login): the app says so
+    # on the card and ranks it lower
+    needs_login: bool = False
 
 
 def utc_now() -> datetime:

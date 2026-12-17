@@ -107,6 +107,18 @@ def test_pool_serves_open_opportunities_for_today() -> None:
     assert item["werte_relevanz"] == {"wandel_tradition": -1.0}
     assert item["geld"] == [{"bereich": "kinder_bildung", "richtung": 1}]
     assert item["anlass"] == "Die Stadt muss sparen."
+    assert item["needs_login"] is False
+
+
+def test_pool_says_when_taking_part_needs_a_login() -> None:
+    repository = FakeRepository()
+    repository.open = [replace(_OPPORTUNITY, region="eu", needs_login=True)]
+    client = _client(repository)
+
+    response = client.get("/v1/opportunities/pool", headers=_auth(client))
+
+    [item] = response.json()["opportunities"]
+    assert item["needs_login"] is True
 
 
 def test_pool_says_where_each_opportunity_lies() -> None:

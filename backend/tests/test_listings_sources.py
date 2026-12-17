@@ -247,6 +247,16 @@ def test_eu_parses_open_initiatives_with_german_titles() -> None:
     assert first.source_labels == ("Climate action",)
 
 
+def test_eu_leaves_out_full_questionnaires() -> None:
+    payload = json.loads(_fixture("eu_have_your_say.json"))
+    first = payload["initiativeResultDtoPage"]["content"][0]
+    first["currentStatuses"][0]["frontEndStage"] = "OPC_LAUNCHED"
+
+    listings, _ = eu_have_your_say.parse_search_page(payload, observed_at=NOW)
+
+    assert [listing.external_id for listing in listings] == ["19684", "14569"]
+
+
 def test_eu_falls_back_to_short_title_without_german_translation() -> None:
     payload = json.loads(_fixture("eu_have_your_say.json"))
     for item in payload["initiativeResultDtoPage"]["content"]:
