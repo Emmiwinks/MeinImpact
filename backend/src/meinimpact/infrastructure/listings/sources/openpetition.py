@@ -103,11 +103,13 @@ class OpenPetitionSource:
     """Reads the first `max_pages` pages of one openPetition region listing.
 
     Pages are ordered by signature count, so the page cap keeps the largest
-    running petitions of the region.
+    running petitions of the region. The Deutschland listing mixes in local
+    petitions from everywhere (the coverage step drops them), so federal
+    petitions still sit on pages 4-6.
     """
 
     def __init__(
-        self, http: PoliteHttpClient, scope: OpenPetitionScope, *, max_pages: int = 3
+        self, http: PoliteHttpClient, scope: OpenPetitionScope, *, max_pages: int = 6
     ) -> None:
         self._http = http
         self._scope = scope
