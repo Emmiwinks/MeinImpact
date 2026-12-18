@@ -49,9 +49,7 @@ app.*.map.json
 
 # Generated platform folders — recreated by `flutter create` in CI. Android
 # is committed (app ID, signing, manifest are release settings; its own
-# .gitignore keeps machine-specific files and keys out); iOS follows when
-# the iOS release starts.
-/ios/
+# .gitignore keeps machine-specific files and keys out) and so is iOS.
 /linux/
 /macos/
 /windows/
