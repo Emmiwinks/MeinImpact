@@ -109,6 +109,17 @@ jobs:
       - name: Generate localizations
         run: flutter gen-l10n
 
+      # Major and minor come from pubspec.yaml, the last part is the run
+      # number, so every release has its own version (e.g. 0.1.97).
+      - name: Set the version
+        run: |
+          BASE="$(sed -nE 's/^version: ([0-9]+\.[0-9]+)\..*/\1/p' pubspec.yaml)"
+          if [ -z "$BASE" ]; then
+            echo "::error::No version found in pubspec.yaml"
+            exit 1
+          fi
+          echo "APP_VERSION=$BASE.${{ github.run_number }}" >> "$GITHUB_ENV"
+
       # Without the key, release builds fall back to the debug key, which
       # Play rejects: fail here instead of producing an unusable bundle.
       - name: Write the upload key
@@ -136,7 +147,9 @@ jobs:
       - name: Build app bundle
         run: >-
           flutter build appbundle --release
+          --build-name=${{ env.APP_VERSION }}
           --build-number=${{ github.run_number }}
+          --dart-define=MEINIMPACT_APP_VERSION=${{ env.APP_VERSION }}
           --split-debug-info=build/symbols
           --dart-define=MEINIMPACT_API_BASE_URL=https://meinimpact-api.fly.dev/
 
@@ -324,6 +337,17 @@ jobs:
       - name: Generate localizations
         run: flutter gen-l10n
 
+      # Major and minor come from pubspec.yaml, the last part is the run
+      # number, so every release has its own version (e.g. 0.1.97).
+      - name: Set the version
+        run: |
+          BASE="$(sed -nE 's/^version: ([0-9]+\.[0-9]+)\..*/\1/p' pubspec.yaml)"
+          if [ -z "$BASE" ]; then
+            echo "::error::No version found in pubspec.yaml"
+            exit 1
+          fi
+          echo "APP_VERSION=$BASE.${{ github.run_number }}" >> "$GITHUB_ENV"
+
       - name: Build without signing
         if: env.PUBLISH != 'true' || env.HAS_IOS_SIGNING != 'true'
         run: >-
@@ -367,7 +391,9 @@ jobs:
         if: env.PUBLISH == 'true' && env.HAS_IOS_SIGNING == 'true'
         run: >-
           flutter build ipa --release
+          --build-name=${{ env.APP_VERSION }}
           --build-number=${{ github.run_number }}
+          --dart-define=MEINIMPACT_APP_VERSION=${{ env.APP_VERSION }}
           --export-options-plist=ios/ExportOptions.plist
           --split-debug-info=build/symbols
           --dart-define=MEINIMPACT_API_BASE_URL=https://meinimpact-api.fly.dev/

@@ -6,6 +6,9 @@ in the Play Console.
 
 - App ID: `de.meinimpact.app` (permanent once uploaded)
 - Developer account: `meinimpact.app@gmail.com`
+- Version: major and minor from `app/pubspec.yaml`, then the CI run number
+  (e.g. `0.1.97`). For a bigger step, raise it there and in `app/VERSION`; the rest
+  counts up by itself
 - Build number: the CI run number (`--build-number`), so it always grows
 - API: `https://meinimpact-api.fly.dev/` (release builds default to it)
 
