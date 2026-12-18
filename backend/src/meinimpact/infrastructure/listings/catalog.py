@@ -21,6 +21,7 @@ from meinimpact.infrastructure.geo.districts import (
 from meinimpact.infrastructure.geo.locality import LocalityResolver, Neighbourhoods
 from meinimpact.infrastructure.geo.places import PlaceIndex
 from meinimpact.infrastructure.geo.plz import PlzIndex
+from meinimpact.infrastructure.geo.regions import RegionFinder
 from meinimpact.infrastructure.listings.http import PoliteHttpClient
 from meinimpact.infrastructure.listings.source import DetailReader, ListingSource
 from meinimpact.infrastructure.listings.sources import (
@@ -207,33 +208,13 @@ _BEGEHREN_LEVELS = (covered.Level.LAND, covered.Level.KREIS, covered.Level.KOMMU
 def innnit_regions(
     places: Iterable[covered.Place] = covered.ALL, index: PlaceIndex | None = None
 ) -> RegionFor:
-    """Maps innn.it's (level, place name) to a covered place. A Land by
-    its name; a Kreis or municipality through the place table, which only
-    answers for a name that is unique in Germany (two Brühls: none). A
-    town without a place of its own counts for its covered Kreis."""
-    known = tuple(places)
-    lands = {p.name: p.key for p in known if p.level is covered.Level.LAND}
-    by_ags = {p.ags: p.key for p in known if len(p.ags) == 5}
-    towns = {
-        (p.name, p.ags[:5]): p.key for p in known if p.level is covered.Level.KOMMUNE
-    }
-    loaded: list[PlaceIndex] = [index] if index else []
-
-    def table() -> PlaceIndex:
-        if not loaded:
-            loaded.append(PlaceIndex.load(PlzIndex.load()))
-        return loaded[0]
+    """Maps innn.it's (level, place name) to a covered place."""
+    finder = RegionFinder(places, index)
 
     def region_for(level: str, name: str) -> str | None:
         if level == "level1":
-            return lands.get(name)
-        if level == "level2":
-            kreis = table().kreis_named(name)
-            return by_ags.get(kreis) if kreis else None
-        kreis = table().kreis_of(name)
-        if kreis is None:
-            return None
-        return towns.get((name, kreis)) or by_ags.get(kreis)
+            return finder.land(name)
+        return finder.kreis(name) if level == "level2" else finder.town(name)
 
     return region_for
 

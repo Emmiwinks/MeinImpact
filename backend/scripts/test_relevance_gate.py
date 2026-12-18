@@ -29,13 +29,14 @@ from sqlalchemy import select
 
 from meinimpact.core.config import get_settings
 from meinimpact.infrastructure.ai.listing_enricher import (
-    _SCOPES,
     build_prompt,
     parse_enrichment,
+    parse_whereabouts,
 )
 from meinimpact.infrastructure.ai.mistral_json import MistralJsonCompleter
 from meinimpact.infrastructure.ai.usage import Price, Usage, track
 from meinimpact.infrastructure.database import Database
+from meinimpact.infrastructure.geo.regions import RegionFinder
 from meinimpact.infrastructure.listings.catalog import default_detail_readers
 from meinimpact.infrastructure.listings.http import PoliteHttpClient
 from meinimpact.infrastructure.listings.model import (
@@ -49,10 +50,13 @@ _COUNCIL_RUN = (
     Path(__file__).parent / "dryrun_output" / "decisions_20261108_162907.json"
 )
 _CONCURRENCY = 4
+_REGIONS = RegionFinder()
 _GATE_SCHEMA = """{
   "is_participation": <bool>,
   "reason": "<ein kurzer Satz, warum (nicht)>",
-  "scope": <wie unten beschrieben>
+  "wirkung": "<wie unten beschrieben>",
+  "bundesland": "<Name oder leer>",
+  "ort": "<Name oder leer>"
 }
 
 """
@@ -71,9 +75,11 @@ def gate_prompt(listing: Listing, detail: str | None) -> str:
     return f"{head}antworte NUR mit JSON in genau dieser Struktur:\n\n{_GATE_SCHEMA}{rules}{entry}"
 
 
-def _relevant_by_gate(raw: dict[str, Any]) -> bool:
-    scope = str(raw.get("scope") or "").strip().lower()
-    return raw.get("is_participation") is True and _SCOPES.get(scope) is not None
+def _relevant_by_gate(raw: dict[str, Any], listing: Listing) -> bool:
+    if listing.kind is ActionKind.DECISION:
+        return raw.get("is_participation") is True
+    region = _REGIONS.region_of(parse_whereabouts(raw), listing.region)
+    return raw.get("is_participation") is True and region is not None
 
 
 @dataclass
@@ -184,9 +190,9 @@ async def _run(
             try:
                 if gate:
                     raw = await completer.complete_json(gate_prompt(listing, detail))
-                    return _relevant_by_gate(raw)
+                    return _relevant_by_gate(raw, listing)
                 raw = await completer.complete_json(build_prompt(listing, detail))
-                return parse_enrichment(raw).is_relevant
+                return parse_enrichment(raw, listing, _REGIONS).is_relevant
             except Exception as error:  # counted as failed, not as a verdict
                 print(f"  {model} {'gate' if gate else 'full'}: {error}"[:160])
                 return None

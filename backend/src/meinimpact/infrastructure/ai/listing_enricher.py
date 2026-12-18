@@ -59,12 +59,16 @@ from meinimpact.infrastructure.ai.taxonomy import (
 )
 from meinimpact.infrastructure.geo.districts import DistrictMatcher
 from meinimpact.infrastructure.geo.locality import Reach
-from meinimpact.infrastructure.listings.model import Listing
+from meinimpact.infrastructure.geo.regions import Felt, RegionFinder, Whereabouts
+from meinimpact.infrastructure.listings.model import ActionKind, Listing
 
 # Not bumped when anlass moved to its own call (2026-11-23): the user chose
 # not to re-enrich the whole pool for it, so only new or changed listings
 # get the new reason line. 15 (2026-12-17): statements are answered by
 # quoting the agreed one, not "links"/"rechts" (see `build_werte_prompt`).
+# Not bumped when the model stopped picking a covered place and began to
+# describe where a matter is felt (2026-12-18, `geo/regions.py`): only the
+# nationwide petitions were re-enriched, by clearing their input hash.
 ENRICHMENT_VERSION = "15"
 
 
@@ -84,12 +88,12 @@ _MIN_QUOTE_MATCH = 20
 _MIN_QUOTE_LETTERS = 10
 _DIRECTIONS = {"mehr": 1, "weniger": -1}
 
-# The model answers with a covered place's key, or says it lies elsewhere
-_SCOPES: Mapping[str, str | None] = {
-    **{place.key: place.key for place in covered.ALL},
-    "andere_kommune": None,
-    "andere_region": None,
-}
+_BUNDESLAENDER = (
+    "Baden-Württemberg, Bayern, Berlin, Brandenburg, Bremen, Hamburg, Hessen, "
+    "Mecklenburg-Vorpommern, Niedersachsen, Nordrhein-Westfalen, "
+    "Rheinland-Pfalz, Saarland, Sachsen, Sachsen-Anhalt, Schleswig-Holstein, "
+    "Thüringen"
+)
 
 
 class EnrichmentError(ValueError):
@@ -146,80 +150,18 @@ def enrichment_input_hash(listing: Listing) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def _scope_places(listing: Listing) -> tuple[covered.Place, ...]:
-    """The places a listing may be scoped to, most specific first: its own
-    place and the wider ones it belongs to. A nationwide registry's entry
-    may concern any covered place, so it gets all of them."""
-    own = covered.chain(listing.region)
-    if own and own[0].depth > covered.Level.BUND.depth:
-        return own
-    return tuple(sorted(covered.ALL, key=lambda p: (-p.depth, p.key)))
-
-
-def _scope_label(place: covered.Place) -> str:
-    match place.level:
-        case covered.Level.KOMMUNE:
-            return f'"{place.key}" (Stadt {place.name})'
-        case covered.Level.KREIS:
-            return (
-                f'"{place.key}" ({place.name}: der ganze Kreis oder eine Stadt '
-                "oder Gemeinde darin)"
-            )
-        case covered.Level.LAND:
-            return f'"{place.key}" (Land {place.name} oder ganz {place.name})'
-        case covered.Level.BUND:
-            return (
-                f'"{place.key}" (bundesweit relevant, auch wenn es anderswo '
-                "angestoßen wurde)"
-            )
-        case _:
-            return f'"{place.key}"'
-
-
-def _scope_text(listing: Listing) -> tuple[str, str, str, str]:
-    """The scope options, their explanation, and the place names the
-    prompt's intro and everyday line address, all from the place files."""
-    scopes = _scope_places(listing)
-    options = " | ".join(
-        f'"{key}"'
-        for key in (*(p.key for p in scopes), "andere_kommune", "andere_region")
-    )
-    lands = [p for p in scopes if p.level is covered.Level.LAND]
-    land = lands[0].name if len(lands) == 1 else None
-    kreise = [p for p in scopes if p.level is covered.Level.KREIS]
-    kreis = kreise[0].name if len(kreise) == 1 else None
-    if land and kreis:
-        other_local = (
-            f"nur eine Stadt/Gemeinde oder einen anderen Landkreis in {land} "
-            f"außerhalb von {kreis}"
-        )
-    elif land:
-        other_local = f"nur eine andere Stadt/Gemeinde/einen Landkreis in {land}"
-    else:
-        other_local = (
-            "nur eine Stadt/Gemeinde/einen Landkreis, die hier nicht genannt ist"
-        )
-    other_region = (
-        f"nur ein anderes Bundesland oder eine Stadt außerhalb von {land}"
-        if land
-        else "nur ein Bundesland oder eine Stadt, die hier nicht genannt ist"
-    )
-    explained = ", ".join(_scope_label(p) for p in scopes)
-    explanation = (
-        f'{explained}, "andere_kommune" ({other_local}), '
-        f'"andere_region" ({other_region}).'
-    )
+def _audience(listing: Listing) -> tuple[str, str]:
+    """The place names the prompt's intro and everyday line address."""
     names = [p.name for p in covered.chain(listing.region) if p.depth > 0]
     audience = (
         ", ".join(names[:-1]) + " und " + names[-1] if len(names) > 1 else "Deutschland"
     )
     local = [p.name for p in covered.chain(listing.region) if p.depth > 1]
-    everyday = "/".join(local) if local else "Deutschland"
-    return options, explanation, audience, everyday
+    return audience, "/".join(local) if local else "Deutschland"
 
 
 def build_prompt(listing: Listing, detail: str | None) -> str:
-    scope_options, scope_explanation, audience, everyday_place = _scope_text(listing)
+    audience, everyday_place = _audience(listing)
     tag_list = "\n".join(
         f"- {tag}" + (f" ({TAG_HINTS[tag]})" if tag in TAG_HINTS else "")
         for tag in TAGS
@@ -258,7 +200,10 @@ Eintrag unten und antworte NUR mit JSON in genau dieser Struktur:
 {{
   "is_participation": <bool>,
   "reason": "<ein kurzer Satz, warum (nicht)>",
-  "scope": {scope_options},
+  "wirkung": "gemeinde" | "kreis" | "gegend" | "land" | "deutschland" | "eu"
+    | "ausland",
+  "bundesland": "<Name oder leer>",
+  "ort": "<Gemeinde oder Landkreis oder leer>",
   "reichweite": "nachbarschaft" | "ort" | "stadt" | "umland" | "",
   "orte": ["<Gemeinde, Stadt, Landkreis oder Stadtteil>", ...],
   "alltagsbezug": <1-5>,
@@ -309,14 +254,30 @@ Mittelübertragungen ohne erkennbares Vorhaben, Jahresabschlüsse,
 Entschädigung von Ratsmitgliedern, Grundstücksgeschäfte, Personalien,
 reine Informationsvorlagen, Zuschüsse an einzelne Vereine für deren
 interne Zwecke.
-Wenn false: alle Felder außer is_participation, reason und scope leer lassen.
+Wenn false: alle Felder außer is_participation, reason, wirkung,
+bundesland und ort leer lassen.
 
-scope = wo das Thema für Menschen zählt: {scope_explanation} Bei
-Ratsvorlagen ist scope immer die Stadt, deren Rat entscheidet, auch wenn
-die Folgen ins Umland reichen.
+wirkung = für wen sich etwas ändert, wenn das Anliegen Erfolg hat. Es zählt,
+wo die Folgen ankommen, nicht, wer darüber entscheidet, und nicht, ob das
+Thema auch anderswo diskutiert wird:
+"gemeinde" = eine Gemeinde oder Stadt oder etwas darin: ein Bauvorhaben,
+eine Einrichtung, eine Straße. Auch der Einzelfall einer Person oder
+Familie, die dort lebt; "kreis" = ein ganzer Landkreis; "gegend" = mehrere
+Gemeinden oder Landkreise (z.B. eine Bahnstrecke, eine Stromleitung, ein
+Wald); "land" = ein ganzes Bundesland (z.B. Landesgesetze, Anliegen an
+einen Landtag oder eine Landesregierung); "deutschland" = Gesetze, Regeln,
+Geld oder Angebote für ganz Deutschland, und Anliegen zu anderen Ländern,
+wenn sie sich an die Bundespolitik oder an Firmen in Deutschland richten;
+"eu" = die ganze EU; "ausland" = nur, wenn sich das Anliegen an Regierung
+oder Behörden eines anderen Staates richtet.
+bundesland: bei "gemeinde", "kreis", "gegend" und "land" das Bundesland, in
+dem es liegt, sonst leer. Erschließe es aus dem Ort, der zuständigen Behörde
+oder den Adressaten. Genau so geschrieben: {_BUNDESLAENDER}.
+ort: bei "gemeinde" und "kreis" der amtliche Name der Gemeinde oder des
+Landkreises (nicht der Stadtteil), sonst leer. Leer auch, wenn der Text ihn
+nicht erkennen lässt.
 
-reichweite und orte = wo die Folgen spürbar sind. Das ist nicht dasselbe
-wie scope: scope sagt, wer entscheidet, reichweite, wen es als Ort betrifft.
+reichweite und orte = wo genau die Folgen spürbar sind.
 "nachbarschaft" = ein Stadtteil oder Viertel, eine Straße, ein Platz oder
 eine einzelne Einrichtung (z.B. eine Schule, ein Park); "ort" = eine ganze
 Gemeinde oder Kleinstadt; "stadt" = eine ganze Großstadt; "umland" = eine
@@ -526,19 +487,36 @@ def parse_anlass(raw: Mapping[str, Any]) -> str:
     return cut.rstrip(" ,;:-") + "…"
 
 
-def parse_enrichment(raw: Mapping[str, Any]) -> Enrichment:
+def parse_whereabouts(raw: Mapping[str, Any]) -> Whereabouts:
+    felt = _text(raw.get("wirkung")).casefold()
+    return Whereabouts(
+        felt=Felt(felt) if felt in list(Felt) else None,
+        land=_text(raw.get("bundesland")),
+        place=_text(raw.get("ort")),
+    )
+
+
+def parse_enrichment(
+    raw: Mapping[str, Any], listing: Listing, regions: RegionFinder
+) -> Enrichment:
     """Validates and normalizes the model's JSON into an `Enrichment`."""
     if not isinstance(raw.get("is_participation"), bool):
         raise EnrichmentError("is_participation missing or not a bool")
     reason = _text(raw.get("reason"))
-    scope = _text(raw.get("scope"))
-    region = _SCOPES.get(scope)
+    where = parse_whereabouts(raw)
+    region = (
+        # A council paper is always its own city's, also when the
+        # consequences reach the towns around it
+        listing.region
+        if listing.kind is ActionKind.DECISION
+        else regions.region_of(where, listing.region)
+    )
 
     if not raw["is_participation"]:
         return Enrichment(is_relevant=False, reason=reason, region=region)
     if region is None:
         return Enrichment(
-            is_relevant=False, reason=f"Außerhalb der Abdeckung ({scope or '?'})"
+            is_relevant=False, reason=f"Außerhalb der Abdeckung ({where})"
         )
 
     title = _text(raw.get("title"))
@@ -697,15 +675,17 @@ class ListingEnricher:
         self,
         completer: JsonCompleter,
         district_matchers: Mapping[str, DistrictMatcher] | None = None,
+        regions: RegionFinder | None = None,
     ) -> None:
         self._completer = completer
+        self._regions = regions or RegionFinder()
         self._district_matchers = district_matchers or {}
 
     async def enrich(self, listing: Listing, detail: str | None) -> Enrichment:
         """Raises on transport or format errors; the caller decides whether
         to retry (the listing stays pending until enriched)."""
         raw = await self._completer.complete_json(build_prompt(listing, detail))
-        enrichment = parse_enrichment(raw)
+        enrichment = parse_enrichment(raw, listing, self._regions)
         if not enrichment.is_relevant:
             return enrichment
 
