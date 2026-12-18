@@ -7,6 +7,9 @@ App Store Connect, where it shows up in TestFlight. No Mac is needed.
 - Name: Mein Impact
 - Bundle ID: `de.meinimpact.app`, SKU `meinimpact`
 - iPhone only, portrait only, iOS 15 or newer
+- Version: major and minor from `app/pubspec.yaml`, then the CI run number
+  (e.g. `0.1.97`). For a bigger step, raise it there and in `app/VERSION`; the rest
+  counts up by itself, shared with Android
 - Build number: the CI run number, shared with Android
 - API: `https://meinimpact-api.fly.dev/`
 - Notifications: the same as on Android, all planned on the phone, no
@@ -101,7 +104,8 @@ Connect after a few minutes of processing.
 - **External testers** (up to 10,000): create a group, add the build, fill
   in the test information (what to test, feedback email, privacy policy
   URL, contact for the reviewer). The first build of a version goes through
-  a short Beta App Review. Then switch on the **public link** and send it
+  a short Beta App Review; since every release has its own version, that is
+  every release. Then switch on the **public link** and send it
   to the testers; they install the TestFlight app and open the link.
 
 Export compliance is answered in the app itself

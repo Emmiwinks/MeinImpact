@@ -13,5 +13,7 @@ const kApiBaseUrl = _kConfiguredBaseUrl != ''
         ? 'https://meinimpact-api.fly.dev/'
         : 'http://localhost:8000/';
 
-/// Sent with each anonymous session.
-const kAppVersion = '0.1.2';
+/// Sent with each anonymous session and with feedback. CI sets the version
+/// of the release; local builds say "dev".
+const kAppVersion =
+    String.fromEnvironment('MEINIMPACT_APP_VERSION', defaultValue: 'dev');
