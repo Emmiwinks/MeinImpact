@@ -8,6 +8,7 @@ import pytest
 from meinimpact.infrastructure.ai import listing_enricher
 from meinimpact.infrastructure.ai.lebenslagen import LEBENSLAGEN
 from meinimpact.infrastructure.ai.listing_enricher import (
+    Enrichment,
     EnrichmentError,
     ListingEnricher,
     build_anlass_prompt,
@@ -28,6 +29,8 @@ from meinimpact.infrastructure.ai.taxonomy import (
 )
 from meinimpact.infrastructure.geo.districts import District, DistrictMatcher
 from meinimpact.infrastructure.geo.locality import Reach
+from meinimpact.infrastructure.geo.regions import RegionFinder
+from meinimpact.infrastructure.listings.model import ActionKind
 from tests.listing_fakes import make_listing
 
 
@@ -35,7 +38,9 @@ def _relevant(**overrides: Any) -> dict[str, Any]:
     raw: dict[str, Any] = {
         "is_participation": True,
         "reason": "Bebauungsplan liegt öffentlich aus.",
-        "scope": "dresden",
+        "wirkung": "gemeinde",
+        "bundesland": "Sachsen",
+        "ort": "Dresden",
         "alltagsbezug": 4,
         "zugaenglichkeit": 5,
         "title": "Soll am Alten Leipziger Bahnhof ein neues Quartier entstehen?",
@@ -56,6 +61,10 @@ def _relevant(**overrides: Any) -> dict[str, Any]:
     }
     raw.update(overrides)
     return raw
+
+
+def parse(raw: dict[str, Any], region: str = "dresden") -> Enrichment:
+    return parse_enrichment(raw, make_listing(region=region), RegionFinder())
 
 
 def test_prompt_contains_registry_facts_and_truncated_detail() -> None:
@@ -92,7 +101,7 @@ def test_main_prompt_lists_every_budget_area_but_no_statements() -> None:
 
 
 def test_werte_prompt_lists_every_statement_pair_and_the_card() -> None:
-    enrichment = parse_enrichment(_relevant())
+    enrichment = parse(_relevant())
 
     prompt = build_werte_prompt(make_listing("x", title="BP 3093"), enrichment)
 
@@ -114,38 +123,26 @@ def test_prompt_without_detail_says_so() -> None:
     assert "(kein weiterer Text)" in build_prompt(make_listing(), None)
 
 
-def test_city_prompt_offers_only_the_city_and_the_places_above_it() -> None:
-    prompt = build_prompt(make_listing(region="dresden"), None)
+def test_prompt_addresses_the_people_of_the_listings_place() -> None:
+    city = build_prompt(make_listing(region="dresden"), None)
+    nationwide = build_prompt(make_listing(region="bund"), None)
 
-    assert (
-        '"scope": "dresden" | "sachsen" | "bund" | "eu" | "andere_kommune" '
-        '| "andere_region"'
-    ) in prompt
-    assert "Menschen in Dresden, Sachsen und Deutschland" in prompt
-    assert "in Dresden/Sachsen berührt" in prompt
-    assert "andere Stadt/Gemeinde/einen Landkreis in Sachsen" in prompt
-    assert "Braucht Dresden" not in prompt
+    assert "Menschen in Dresden, Sachsen und Deutschland" in city
+    assert "in Dresden/Sachsen berührt" in city
+    assert "Menschen in Deutschland konkrete" in nationwide
 
 
-def test_kreis_prompt_counts_its_towns_and_names_others_as_outside() -> None:
-    prompt = build_prompt(make_listing(region="lk-wittenberg"), None)
-
-    assert '"lk-wittenberg" (Landkreis Wittenberg: der ganze Kreis oder eine' in prompt
-    assert "außerhalb von Landkreis Wittenberg" in prompt
-    assert "Menschen in Landkreis Wittenberg, Sachsen-Anhalt und Deutschland" in prompt
-
-
-def test_nationwide_prompt_offers_every_covered_place() -> None:
+def test_prompt_never_lists_the_covered_places() -> None:
+    # Picking from that list made the model squeeze Aachen into "bund"
     prompt = build_prompt(make_listing(region="bund"), None)
 
-    for key in ("dresden", "sachsen", "bund", "eu"):
-        assert f'"{key}" |' in prompt
-    assert "Menschen in Deutschland konkrete" in prompt
-    assert "Stadt Dresden" in prompt
+    assert '"wirkung": "gemeinde" | "kreis" | "gegend" | "land"' in prompt
+    assert "Dresden" not in prompt
+    assert "Wittenberg" not in prompt
 
 
 def test_relevant_listing_is_parsed() -> None:
-    enrichment = parse_enrichment(_relevant())
+    enrichment = parse(_relevant())
 
     assert enrichment.is_relevant
     assert enrichment.region == "dresden"
@@ -161,11 +158,11 @@ def test_relevant_listing_is_parsed() -> None:
 
 
 def test_non_participation_keeps_only_the_reason() -> None:
-    enrichment = parse_enrichment(
+    enrichment = parse(
         {
             "is_participation": False,
             "reason": "Immobilien-Besichtigung",
-            "scope": "dresden",
+            "wirkung": "gemeinde",
             "title": "ignored",
         }
     )
@@ -175,16 +172,36 @@ def test_non_participation_keeps_only_the_reason() -> None:
     assert enrichment.title == ""
 
 
-@pytest.mark.parametrize("scope", ["andere_kommune", "andere_region", "mars", None])
-def test_participation_outside_coverage_is_not_relevant(scope: str | None) -> None:
-    enrichment = parse_enrichment(_relevant(scope=scope))
+@pytest.mark.parametrize(
+    ("wirkung", "bundesland", "ort"),
+    [
+        ("gemeinde", "Nordrhein-Westfalen", "Aachen"),
+        ("gemeinde", "Bayern", ""),
+        ("land", "Bayern", ""),
+        ("ausland", "", ""),
+        ("mars", "", ""),
+        (None, None, None),
+    ],
+)
+def test_participation_outside_coverage_is_not_relevant(
+    wirkung: str | None, bundesland: str | None, ort: str | None
+) -> None:
+    raw = _relevant(wirkung=wirkung, bundesland=bundesland, ort=ort)
+    enrichment = parse(raw, region="bund")
 
     assert not enrichment.is_relevant
     assert enrichment.reason.startswith("Außerhalb der Abdeckung")
 
 
+def test_council_paper_stays_with_its_city_whatever_the_model_says() -> None:
+    listing = replace(make_listing(region="dresden"), kind=ActionKind.DECISION)
+    raw = _relevant(wirkung="gegend", bundesland="Sachsen")
+
+    assert parse_enrichment(raw, listing, RegionFinder()).region == "dresden"
+
+
 def test_normalization_drops_what_the_taxonomy_does_not_allow() -> None:
-    enrichment = parse_enrichment(
+    enrichment = parse(
         _relevant(
             affected_tags=["Wohnen/Miete", "Erfundenes Thema", 42],
             personal_impact_snippets={
@@ -205,7 +222,7 @@ def test_normalization_drops_what_the_taxonomy_does_not_allow() -> None:
 
 
 def test_tag_without_snippet_keys_gets_no_snippets() -> None:
-    enrichment = parse_enrichment(_relevant(affected_tags=["Umwelt/Natur"]))
+    enrichment = parse(_relevant(affected_tags=["Umwelt/Natur"]))
 
     assert enrichment.personal_impact_snippets == {}
 
@@ -264,7 +281,7 @@ def test_no_usable_statement_means_no_werte(aussagen: object) -> None:
 
 
 def test_money_keeps_known_areas_with_a_direction() -> None:
-    enrichment = parse_enrichment(
+    enrichment = parse(
         _relevant(
             geld=[
                 {"bereich": "kinder_bildung", "richtung": "weniger"},
@@ -278,7 +295,7 @@ def test_money_keeps_known_areas_with_a_direction() -> None:
     )
 
     assert enrichment.geld == (("kinder_bildung", -1), ("kultur", 1))
-    assert parse_enrichment(_relevant(geld=None)).geld == ()
+    assert parse(_relevant(geld=None)).geld == ()
 
 
 def test_a_too_long_reason_ends_at_a_full_word() -> None:
@@ -293,7 +310,7 @@ def test_a_too_long_reason_ends_at_a_full_word() -> None:
 
 
 def test_anlass_prompt_sees_the_full_detail_text() -> None:
-    enrichment = parse_enrichment(_relevant())
+    enrichment = parse(_relevant())
 
     prompt = build_anlass_prompt(make_listing(), "D" * 10_000, enrichment)
 
@@ -319,11 +336,11 @@ def test_anlass_prompt_sees_the_full_detail_text() -> None:
 )
 def test_unusable_answers_raise(raw: dict[str, Any]) -> None:
     with pytest.raises(EnrichmentError):
-        parse_enrichment(raw)
+        parse(raw)
 
 
 def test_scores_are_not_required_for_non_participation() -> None:
-    enrichment = parse_enrichment({"is_participation": False, "reason": "x"})
+    enrichment = parse({"is_participation": False, "reason": "x"})
 
     assert enrichment.everyday_relevance is None
 
@@ -358,13 +375,13 @@ class FakeCompleter:
 
 
 def test_free_topic_is_kept_next_to_the_fixed_tags() -> None:
-    enrichment = parse_enrichment(_relevant(thema="Menstruationsprodukte"))
+    enrichment = parse(_relevant(thema="Menstruationsprodukte"))
 
     assert enrichment.free_topic == "Menstruationsprodukte"
 
 
 def test_lebenslagen_need_a_catalog_id_and_a_reason() -> None:
-    enrichment = parse_enrichment(
+    enrichment = parse(
         _relevant(
             lebenslagen=[
                 {"id": "wohngeld", "grund": "verlieren den Anspruch"},
@@ -386,7 +403,7 @@ def test_lebenslagen_need_a_catalog_id_and_a_reason() -> None:
         "alleinerziehend": "kein zweites Einkommen",
     }
     assert enrichment.lebenslage_frei == "Kita-Personal"
-    assert parse_enrichment(_relevant()).lebenslagen == ()
+    assert parse(_relevant()).lebenslagen == ()
 
 
 def test_prompt_lists_every_lebenslage_id() -> None:
@@ -398,17 +415,17 @@ def test_prompt_lists_every_lebenslage_id() -> None:
 
 def test_candidate_topic_is_kept_only_from_the_candidate_list() -> None:
     assert (
-        parse_enrichment(_relevant(kandidat="Verbraucher/Preise")).topic_candidate
+        parse(_relevant(kandidat="Verbraucher/Preise")).topic_candidate
         == "Verbraucher/Preise"
     )
-    assert parse_enrichment(_relevant(kandidat="Erfunden")).topic_candidate == ""
-    assert parse_enrichment(_relevant()).topic_candidate == ""
+    assert parse(_relevant(kandidat="Erfunden")).topic_candidate == ""
+    assert parse(_relevant()).topic_candidate == ""
 
 
 def test_reach_and_places_are_kept_up_to_three_places() -> None:
-    enrichment = parse_enrichment(
+    enrichment = parse(
         _relevant(
-            scope="sachsen",
+            wirkung="gegend",
             reichweite="umland",
             orte=["Pirna", "Neustadt in Sachsen", "Sebnitz", "Bad Schandau", 7],
         )
@@ -420,7 +437,7 @@ def test_reach_and_places_are_kept_up_to_three_places() -> None:
 
 @pytest.mark.parametrize("reichweite", ["", "landesweit", None])
 def test_no_or_unknown_reach_drops_the_places(reichweite: str | None) -> None:
-    enrichment = parse_enrichment(_relevant(reichweite=reichweite, orte=["Dresden"]))
+    enrichment = parse(_relevant(reichweite=reichweite, orte=["Dresden"]))
 
     assert enrichment.reach is None
     assert enrichment.places == ()
@@ -451,7 +468,7 @@ async def test_districts_come_only_from_the_registry_text() -> None:
 
 
 async def test_no_districts_outside_cities_with_district_data() -> None:
-    completer = FakeCompleter(_relevant(scope="sachsen"))
+    completer = FakeCompleter(_relevant(wirkung="land"))
     enricher = ListingEnricher(completer, {"dresden": _DRESDEN})
 
     enrichment = await enricher.enrich(make_listing("x"), "Dresden-Plauen")
