@@ -3,9 +3,10 @@ import 'package:flutter/material.dart';
 import '../../app/theme/mi_theme.dart';
 import 'notifications.dart';
 
-/// After the first action: what notifications bring, then Android's own
-/// question on "Ja, gerne". "Später" leaves Android's question unasked, so
-/// the first star can still bring it up.
+/// After the first action: what notifications bring, then the system's own
+/// question on "Ja, gerne". "Später" leaves the system's question unasked,
+/// so the first star can still bring it up. iOS asks only once ever, so
+/// the question must not come before the sheet said why.
 Future<void> askForNotifications(BuildContext context) async {
   final notifications = Notifications.current;
   if (!notifications.available || await notifications.allowed()) return;
@@ -79,7 +80,7 @@ class NotificationAskSheet extends StatelessWidget {
 }
 
 /// After a star was set or taken away: a short hint, no question. A star
-/// means "tell me what's new", so the first one brings up Android's own
+/// means "tell me what's new", so the first one brings up the system's own
 /// permission question, which the app can't skip.
 Future<void> showStarHint(BuildContext context, {required bool starred}) async {
   final notifications = Notifications.current;

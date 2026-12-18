@@ -9,7 +9,14 @@ App Store Connect, where it shows up in TestFlight. No Mac is needed.
 - iPhone only, portrait only, iOS 15 or newer
 - Build number: the CI run number, shared with Android
 - API: `https://meinimpact-api.fly.dev/`
-- Notifications are Android-only for now; on iOS the app shows none
+- Notifications: the same as on Android, all planned on the phone, no
+  push. iOS runs the background check only when it wants (a few times a
+  day at most, never after the app was swiped away), so news and results
+  can come hours later than on Android; flame, Monday and deadline
+  reminders are scheduled ahead and come on time. iOS has one switch for
+  all of them, no channels.
+- Dictation: Apple's speech recognition, on the device where the iPhone
+  can, otherwise through Apple's servers
 
 Everything below happens once. Keep all files from it **outside the
 repository** (e.g. `C:\Users\PCUser\keys\ios`) and in your password manager.
@@ -109,3 +116,16 @@ per build.
 - Screenshots for the 6.9" iPhone (1320 × 2868); no iPad, since the app is
   iPhone only
 - The icon is `app/assets/branding/app-store-1024.png` (also in the app)
+
+## 8. Check on an iPhone
+
+What CI can't test, once per new TestFlight build that touches it:
+
+- Notifications: "Ja, gerne" after the first action brings up iOS's
+  question; a star brings it up too if it never came. Saying no, then
+  "Einschalten" opens the app's page in Settings.
+- A notification tapped with the app closed opens the right card.
+- Dictation: the first tap asks for the microphone and for speech
+  recognition; German text appears while speaking and stops on a pause.
+- Letter: Apple Mail opens with the text; without a mail account the app
+  says so.

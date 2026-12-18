@@ -7,8 +7,7 @@ import '../../../../core/speech/speech_input.dart';
 /// The letter's notes field, with a microphone in its bottom corner that
 /// dictates German into [controller], after what is already there. Asks
 /// for the microphone on the first tap only. The microphone is hidden where
-/// recognition is not available, and on the web and iOS, which have no
-/// setup for it yet.
+/// recognition is not available, and on the web.
 class LetterNotesField extends StatefulWidget {
   LetterNotesField({
     required this.controller,
@@ -19,7 +18,9 @@ class LetterNotesField extends StatefulWidget {
     super.key,
   })  : speech = speech ?? PluginSpeechInput(),
         supported = supported ??
-            (!kIsWeb && defaultTargetPlatform == TargetPlatform.android);
+            (!kIsWeb &&
+                (defaultTargetPlatform == TargetPlatform.android ||
+                    defaultTargetPlatform == TargetPlatform.iOS));
 
   final TextEditingController controller;
   final bool enabled;

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meinimpact/src/app/theme/mi_theme.dart';
@@ -163,6 +164,25 @@ void main() {
     expect(find.byTooltip('Diktieren'), findsNothing);
     // The field itself stays.
     expect(find.byType(TextField), findsOneWidget);
+  });
+
+  test('dictation is offered on Android and iOS, not elsewhere', () {
+    bool supportedOn(TargetPlatform platform) {
+      debugDefaultTargetPlatformOverride = platform;
+      try {
+        return LetterNotesField(
+          controller: TextEditingController(),
+          speech: _FakeSpeech(),
+        ).supported;
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    }
+
+    expect(supportedOn(TargetPlatform.android), isTrue);
+    expect(supportedOn(TargetPlatform.iOS), isTrue);
+    expect(supportedOn(TargetPlatform.windows), isFalse);
+    expect(supportedOn(TargetPlatform.linux), isFalse);
   });
 
   testWidgets('the microphone sits inside the field', (tester) async {

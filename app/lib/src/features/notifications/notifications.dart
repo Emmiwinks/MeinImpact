@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
+import 'package:url_launcher/url_launcher.dart';
 import 'package:workmanager/workmanager.dart';
 
 import '../../core/config/app_config.dart';
@@ -23,8 +24,12 @@ import 'data/notification_store.dart';
 import 'domain/notification_planner.dart';
 import 'domain/notification_state.dart';
 
-/// The background check runs about this often; Android decides exactly
+/// The background check runs about this often; the system decides exactly
 /// when, and less often when the phone sleeps or the app is rarely used.
+/// iOS is stricter than Android: it may run it only a few times a day, and
+/// not at all after the app was swiped away. What is planned ahead (flame,
+/// Monday, deadlines) still comes on time, since every check and every
+/// opening of the app schedules [kPlanAhead] in advance.
 const kCheckEvery = Duration(hours: 2);
 
 /// The pool (about 200 KB) is loaded again after this long, the news on
@@ -32,6 +37,11 @@ const kCheckEvery = Duration(hours: 2);
 const kPoolRefresh = Duration(hours: 12);
 
 const _kWorkName = 'notification-check';
+
+/// iOS knows the background check by this name; it is listed under
+/// `BGTaskSchedulerPermittedIdentifiers` in `ios/Runner/Info.plist` and
+/// registered in `AppDelegate.swift`.
+const _kIosWorkName = 'de.meinimpact.app.notification-check';
 
 /// The "Ja, erledigt" button on "Abgeschickt?".
 const kTookPartAction = 'took_part';
@@ -63,7 +73,7 @@ class NotificationTap {
   final String? action;
 }
 
-/// Notifications, Android only for now. Everything is decided on the
+/// Notifications on Android and iOS. Everything is decided on the
 /// device ([planNotifications]): the app loads the same pool and news as
 /// everyone and shows its own notifications, so the server never learns
 /// whom they concern. There are no push tokens.
@@ -78,7 +88,9 @@ class Notifications {
         _plugin = null;
 
   factory Notifications.forPlatform(OpportunityRepository repository) {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS)) {
       return Notifications.off();
     }
     return Notifications._(repository, FlutterLocalNotificationsPlugin());
@@ -121,24 +133,46 @@ class Notifications {
   }
 
   /// Whether the system lets the app show notifications.
-  Future<bool> allowed() async =>
-      await _android?.areNotificationsEnabled() ?? false;
+  Future<bool> allowed() async {
+    final plugin = _plugin;
+    return plugin != null && await _enabled(plugin);
+  }
 
   /// Shows the system's question, true once allowed. Once the user said no
-  /// there, Android doesn't ask again (see [openSettings]).
+  /// there, neither Android nor iOS asks again (see [openSettings]).
   Future<bool> requestPermission() async {
-    final android = _android;
-    if (android == null) return false;
-    final granted = await android.requestNotificationsPermission() ?? false;
+    final plugin = _plugin;
+    if (plugin == null) return false;
+    final android = _androidOf(plugin);
+    final ios = _iosOf(plugin);
+    final bool granted;
+    if (android != null) {
+      granted = await android.requestNotificationsPermission() ?? false;
+    } else if (ios != null) {
+      // Banners and the lock screen, no sound and no badge: no sound also
+      // means no vibration (product rule).
+      granted = await ios.requestPermissions(alert: true) ?? false;
+    } else {
+      return false;
+    }
     await _scheduleWork();
     refresh();
     return granted;
   }
 
-  /// The app's notification settings in Android: the switch for all of them
-  /// and one per [NotificationChannel]. The app has no switches of its own.
+  /// The app's notification settings in the system. On Android: the switch
+  /// for all of them and one per [NotificationChannel]. iOS has one switch
+  /// for all; its settings page for the app holds it. The app has no
+  /// switches of its own.
   Future<void> openSettings() async {
-    await _android?.openAppNotificationSettings();
+    final plugin = _plugin;
+    if (plugin == null) return;
+    final android = _androidOf(plugin);
+    if (android != null) {
+      await android.openAppNotificationSettings();
+    } else if (_iosOf(plugin) != null) {
+      await launchUrl(Uri.parse('app-settings:'));
+    }
   }
 
   Future<NotificationState> state() => _serial(_store.load);
@@ -200,22 +234,23 @@ class Notifications {
     );
   }
 
-  AndroidFlutterLocalNotificationsPlugin? get _android =>
-      _plugin?.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
-
   // Only with permission: without it there is nothing to check for.
   Future<void> _scheduleWork() async {
+    final ios = defaultTargetPlatform == TargetPlatform.iOS;
+    final name = ios ? _kIosWorkName : _kWorkName;
     if (await allowed()) {
       await Workmanager().registerPeriodicTask(
-        _kWorkName,
-        _kWorkName,
+        name,
+        name,
         frequency: kCheckEvery,
+        // iOS has no frequency: each run asks for the next one no earlier
+        // than this. Android stays as it was.
+        initialDelay: ios ? kCheckEvery : null,
         constraints: Constraints(networkType: NetworkType.connected),
         existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
       );
     } else {
-      await Workmanager().cancelByUniqueName(_kWorkName);
+      await Workmanager().cancelByUniqueName(name);
     }
   }
 
@@ -231,7 +266,7 @@ class Notifications {
   }
 }
 
-/// The background check, started by Android about every [kCheckEvery].
+/// The background check, started by the system about every [kCheckEvery].
 @pragma('vm:entry-point')
 void notificationWorker() {
   Workmanager().executeTask((task, input) async {
@@ -264,14 +299,33 @@ Future<void> _initialize(
   void Function(NotificationResponse)? onTap,
 }) async {
   await plugin.initialize(
-    settings: const InitializationSettings(
-      android: AndroidInitializationSettings('ic_notification'),
+    settings: InitializationSettings(
+      android: const AndroidInitializationSettings('ic_notification'),
+      // No question at start: the app asks once it can say why
+      // (askForNotifications, showStarHint).
+      iOS: DarwinInitializationSettings(
+        requestAlertPermission: false,
+        requestBadgePermission: false,
+        requestSoundPermission: false,
+        notificationCategories: [
+          DarwinNotificationCategory(
+            kTookPartAction,
+            actions: [
+              DarwinNotificationAction.plain(
+                kTookPartAction,
+                'Ja, erledigt',
+                options: {DarwinNotificationActionOption.foreground},
+              ),
+              DarwinNotificationAction.plain('not_yet', 'Nein'),
+            ],
+          ),
+        ],
+      ),
     ),
     onDidReceiveNotificationResponse: onTap,
     onDidReceiveBackgroundNotificationResponse: _onBackgroundResponse,
   );
-  final android = plugin.resolvePlatformSpecificImplementation<
-      AndroidFlutterLocalNotificationsPlugin>();
+  final android = _androidOf(plugin);
   for (final channel in NotificationChannel.values) {
     await android?.createNotificationChannel(
       AndroidNotificationChannel(
@@ -289,9 +343,8 @@ Future<void> _check(
   FlutterLocalNotificationsPlugin plugin,
   OpportunityRepository repository,
 ) async {
-  final android = plugin.resolvePlatformSpecificImplementation<
-      AndroidFlutterLocalNotificationsPlugin>();
-  if (!(await android?.areNotificationsEnabled() ?? false)) return;
+  final android = _androidOf(plugin);
+  if (!await _enabled(plugin)) return;
   final profile = await const UserProfileStore().load();
   // Not before onboarding is done.
   if (profile == null) return;
@@ -317,7 +370,7 @@ Future<void> _check(
   }
 
   // Channels the user switched off in Android, so they don't take a day's
-  // place from another.
+  // place from another. iOS has none: there, all are on or off together.
   final channels = await android?.getNotificationChannels() ?? const [];
   final off = {
     for (final channel in NotificationChannel.values)
@@ -364,6 +417,27 @@ Future<void> _check(
   await store.save(plan.state);
 }
 
+AndroidFlutterLocalNotificationsPlugin? _androidOf(
+  FlutterLocalNotificationsPlugin plugin,
+) =>
+    plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+
+IOSFlutterLocalNotificationsPlugin? _iosOf(
+  FlutterLocalNotificationsPlugin plugin,
+) =>
+    plugin.resolvePlatformSpecificImplementation<
+        IOSFlutterLocalNotificationsPlugin>();
+
+/// Whether the system lets the app show notifications.
+Future<bool> _enabled(FlutterLocalNotificationsPlugin plugin) async {
+  final android = _androidOf(plugin);
+  if (android != null) return await android.areNotificationsEnabled() ?? false;
+  final ios = _iosOf(plugin);
+  if (ios != null) return (await ios.checkPermissions())?.isEnabled ?? false;
+  return false;
+}
+
 String _payload(PlannedNotification p) =>
     jsonEncode({'kind': p.kind.wire, 'id': p.opportunityId});
 
@@ -388,6 +462,15 @@ NotificationDetails _details(PlannedNotification p) {
               AndroidNotificationAction('not_yet', 'Nein'),
             ]
           : null,
+    ),
+    iOS: DarwinNotificationDetails(
+      // Silent, also while the app is open: no sound means no vibration.
+      presentSound: false,
+      presentBadge: false,
+      // Grouped like Android's channels.
+      threadIdentifier: channel.wire,
+      categoryIdentifier:
+          p.kind == NotificationKind.tookPart ? kTookPartAction : null,
     ),
   );
 }
