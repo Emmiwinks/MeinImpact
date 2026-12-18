@@ -855,6 +855,7 @@ List<String> factChips(Opportunity opportunity, DateTime now) {
           : '${thousands(support)} Unterstützer:innen',
     if (place != null) place,
     ...opportunity.districts,
+    if (opportunity.needsLogin) 'Anmeldung nötig',
   ];
 }
 

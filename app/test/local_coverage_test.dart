@@ -24,7 +24,10 @@ void main() {
   });
 
   test('only a gap gets a note', () {
-    expect(LocalCoverage.land.note, contains('Landkreis'));
-    expect(LocalCoverage.none.note, contains('Bundesland'));
+    expect(LocalCoverage.land.note, contains('dein Bundesland'));
+    expect(LocalCoverage.none.note, isNot(contains('Bundesland')));
+    for (final note in [LocalCoverage.land.note, LocalCoverage.none.note]) {
+      expect(note, contains('in den nächsten Tagen'));
+    }
   });
 }
