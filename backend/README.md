@@ -52,8 +52,10 @@ Sentry then also receives crashes. It never gets personal data: no IPs,
 cookies, request bodies or local variable values in stack traces.
 
 What one run may spend on Mistral is `MEINIMPACT_INGESTION_MAX_COST_EUR`
-(default 2.0). Listings left when it is reached are enriched by the next
-run. Coverage thresholds live in `services/coverage.py`, drift thresholds
+(default 2.0). While an `ENRICHMENT_VERSION` bump has the whole pool
+re-enriched, `MEINIMPACT_INGESTION_VERSION_BUMP_MAX_COST_EUR` (default 5.0)
+applies instead. Listings left when the limit is reached are enriched by
+the next run. Coverage thresholds live in `services/coverage.py`, drift thresholds
 in `infrastructure/pipeline/drift.py`; both are provisional.
 
 ## Quality Gates

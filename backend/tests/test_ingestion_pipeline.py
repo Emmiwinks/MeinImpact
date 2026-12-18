@@ -6,6 +6,8 @@ from collections.abc import Collection, Sequence
 from dataclasses import replace
 from datetime import date, datetime
 
+import pytest
+
 from meinimpact.infrastructure.ai import usage
 from meinimpact.infrastructure.ai.bundler import (
     Bundle,
@@ -28,7 +30,8 @@ from tests.listing_fakes import NOW, BrokenSource, StaticSource, make_listing
 
 
 class FakeStore:
-    def __init__(self) -> None:
+    def __init__(self, *, version_outdated: bool = False) -> None:
+        self.version_outdated = version_outdated
         self.synced: list[Listing] = []
         self.complete: Collection[str] = ()
         self.saved: dict[uuid.UUID, Enrichment] = {}
@@ -44,7 +47,9 @@ class FakeStore:
         self.synced = list(listings)
         self.complete = complete_source_ids
         pending = tuple(
-            PendingEnrichment(uuid.uuid4(), item, enrichment_input_hash(item))
+            PendingEnrichment(
+                uuid.uuid4(), item, enrichment_input_hash(item), self.version_outdated
+            )
             for item in listings
         )
         return SyncResult(
@@ -328,6 +333,26 @@ async def test_budget_leaves_the_rest_pending_and_skips_bundling() -> None:
     assert summary.cost_eur == 2.0
     assert len(store.saved) == 2
     assert bundler.offered == []  # bundling waits for the next run
+
+
+@pytest.mark.parametrize(("version_outdated", "enriched"), [(False, 1), (True, 3)])
+async def test_version_bump_gets_the_larger_budget(
+    version_outdated: bool, enriched: int
+) -> None:
+    summary = await run_ingestion(
+        sources=[StaticSource("src", [make_listing(n) for n in "abcd"])],
+        detail_readers={},
+        enricher=CostlyEnricher(),
+        store=FakeStore(version_outdated=version_outdated),
+        budget=RunBudget(
+            price=_ONE_EUR_PER_LISTING, max_eur=1.0, version_bump_max_eur=3.0
+        ),
+        observed_at=NOW,
+        max_concurrency=1,
+    )
+
+    assert (summary.enriched, summary.deferred) == (enriched, 4 - enriched)
+    assert summary.budget_reached
 
 
 async def test_each_source_gets_its_own_row_with_its_cost() -> None:

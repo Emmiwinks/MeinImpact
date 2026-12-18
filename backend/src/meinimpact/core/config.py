@@ -47,9 +47,11 @@ class Settings(BaseSettings):
     ingestion_scheduler_enabled: bool = False
     ingestion_check_minutes: int = 15
     # What one ingestion run may spend on Mistral (enrichment and bundling).
-    # Provisional: a full re-enrichment after a version bump then spreads
-    # over a few runs instead of costing everything at once.
     ingestion_max_cost_eur: float = 2.0
+    # The same while a version bump has every listing re-enriched, so the
+    # pool is not left half old, half new until the next run. Provisional:
+    # on 2026-12-18 a run stopped at 2.04 EUR with 180 listings left.
+    ingestion_version_bump_max_cost_eur: float = 5.0
     # Alerts (failed or drifting sources, budget reached, crashes) also go to
     # Sentry, which mails them. Unset: logs and /admin only.
     sentry_dsn: str | None = None

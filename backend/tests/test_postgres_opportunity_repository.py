@@ -12,6 +12,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from meinimpact.infrastructure.ai import listing_enricher
 from meinimpact.infrastructure.ai.bundler import Bundle, BundleOption
 from meinimpact.infrastructure.ai.listing_enricher import Enrichment
 from meinimpact.infrastructure.geo.locality import Reach
@@ -108,9 +109,42 @@ async def test_unchanged_enriched_listing_is_not_pending_again(
 
     assert (again.inserted, again.updated, again.pending) == (0, 1, ())
     assert [p.listing.title for p in changed.pending] == ["Neuer Titel"]
+    assert not changed.pending[0].version_outdated
     record = await _record(db_session, "a")
     assert record.first_seen_at == NOW
     assert record.last_seen_at == LATER
+
+
+async def test_version_bump_is_told_apart_from_new_and_changed_listings(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repository = PostgresOpportunityRepository(db_session)
+    first = await repository.sync(
+        [make_listing("a"), make_listing("b")],
+        complete_source_ids={"src"},
+        observed_at=NOW,
+    )
+    for pending in first.pending:
+        await repository.save_enrichment(
+            pending.opportunity_id,
+            _relevant(),
+            input_hash=pending.input_hash,
+            enriched_at=NOW,
+        )
+
+    monkeypatch.setattr(listing_enricher, "ENRICHMENT_VERSION", "next")
+    bumped = await repository.sync(
+        [make_listing("a"), make_listing("b", title="Neuer Titel"), make_listing("c")],
+        complete_source_ids={"src"},
+        observed_at=LATER,
+    )
+
+    assert not any(p.version_outdated for p in first.pending)
+    assert {p.listing.external_id: p.version_outdated for p in bumped.pending} == {
+        "a": True,
+        "b": False,
+        "c": False,
+    }
 
 
 async def test_vanished_listings_are_deactivated_only_for_complete_registries(

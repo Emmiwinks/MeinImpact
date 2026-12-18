@@ -85,6 +85,7 @@ async def run_configured_ingestion(settings: Settings) -> IngestionSummary:
                         settings.mistral_extraction_eur_per_m_output,
                     ),
                     max_eur=settings.ingestion_max_cost_eur,
+                    version_bump_max_eur=settings.ingestion_version_bump_max_cost_eur,
                 ),
             )
             for body in OPARL_BODIES:
