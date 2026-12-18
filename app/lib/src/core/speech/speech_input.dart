@@ -22,11 +22,18 @@ abstract interface class SpeechInput {
   Future<void> stop();
 }
 
-/// Android's SpeechRecognizer through `speech_to_text`. It asks for the
-/// on-device recognizer; on Android 12+ with an on-device recognizer that
-/// one is used, otherwise the phone's default recognition service (often
-/// Google's, which may process audio on its servers). The app itself never
-/// receives audio, only the recognized text.
+/// The phone's speech recognition through `speech_to_text`. The app itself
+/// never receives audio, only the recognized text.
+///
+/// Android: asks for the on-device recognizer; on Android 12+ with an
+/// on-device recognizer that one is used, otherwise the phone's default
+/// recognition service (often Google's, which may process audio on its
+/// servers).
+///
+/// iOS: Apple's recognizer, which works on the device where the iPhone
+/// supports that for German and otherwise sends the audio to Apple. Asking
+/// for the device only would make dictation fail silently on iPhones that
+/// can't, so iOS chooses, like the Android fallback does.
 class PluginSpeechInput implements SpeechInput {
   PluginSpeechInput({SpeechToText? plugin})
       : _plugin = plugin ?? SpeechToText();
@@ -67,7 +74,8 @@ class PluginSpeechInput implements SpeechInput {
           onWords(result.recognizedWords),
       listenOptions: SpeechListenOptions(
         localeId: _locale,
-        onDevice: true,
+        // A hard requirement on iOS (see above), a preference on Android.
+        onDevice: defaultTargetPlatform != TargetPlatform.iOS,
         // No vibration (product rule).
         enableHapticFeedback: false,
         partialResults: true,

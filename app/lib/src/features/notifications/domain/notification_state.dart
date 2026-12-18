@@ -2,6 +2,7 @@ import '../../tracking/domain/action_log.dart';
 
 /// The Android channels: what users switch on and off in the system's
 /// notification settings for the app (the app has no switches of its own).
+/// On iOS they only group notifications; there is one switch for all.
 enum NotificationChannel {
   news(
     'news',

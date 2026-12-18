@@ -116,6 +116,9 @@ class _AktionenTabState extends State<AktionenTab> with WidgetsBindingObserver {
   late final IgnoredCardsStore _ignoredStore =
       widget.ignoredStore ?? InMemoryIgnoredCardsStore();
   late Future<List<RankedOpportunity>> _future;
+  // The hand's ranking once there is one. A new deal replaces it in place,
+  // so the hand never drops back to the loading deck for a frame.
+  List<RankedOpportunity>? _ranked;
   // The fetched pool, kept so a profile edit re-ranks without a refetch.
   List<Opportunity>? _pool;
   bool _loadFailed = false;
@@ -141,7 +144,7 @@ class _AktionenTabState extends State<AktionenTab> with WidgetsBindingObserver {
     final pool = _pool;
     if (widget.profileRevision != old.profileRevision && pool != null) {
       _newDeal(pool);
-      _future = Future.value(_rank(pool));
+      _ranked = _rank(pool);
     }
   }
 
@@ -160,6 +163,7 @@ class _AktionenTabState extends State<AktionenTab> with WidgetsBindingObserver {
 
   void _reload() {
     setState(() {
+      _ranked = null;
       // The FutureBuilder only listens from the next frame on; a failure
       // before then is still shown, not reported as unhandled.
       _future = _load()..ignore();
@@ -175,7 +179,7 @@ class _AktionenTabState extends State<AktionenTab> with WidgetsBindingObserver {
       _pool = pool;
       _ignored ??= await _ignoredStore.load();
       _newDeal(pool);
-      return _rank(pool);
+      return _ranked = _rank(pool);
     } catch (_) {
       _loadFailed = true;
       rethrow;
@@ -203,7 +207,7 @@ class _AktionenTabState extends State<AktionenTab> with WidgetsBindingObserver {
     if (pool == null) return;
     setState(() {
       _newDeal(pool);
-      _future = Future.value(_rank(pool));
+      _ranked = _rank(pool);
     });
   }
 
@@ -318,19 +322,22 @@ class _AktionenTabState extends State<AktionenTab> with WidgetsBindingObserver {
     return FutureBuilder<List<RankedOpportunity>>(
       future: _future,
       builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const HandLoading();
+        final ranked = _ranked;
+        if (ranked == null) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const HandLoading();
+          }
+          if (snapshot.hasError) {
+            debugPrint('Pool loading failed: ${snapshot.error}');
+            return HandMessage(
+              title: 'Deine Karten konnten nicht geladen werden.',
+              body: 'Prüf deine Internetverbindung und versuch es noch einmal.',
+              actionLabel: 'Nochmal versuchen',
+              onAction: _reload,
+            );
+          }
         }
-        if (snapshot.hasError) {
-          debugPrint('Pool loading failed: ${snapshot.error}');
-          return HandMessage(
-            title: 'Deine Karten konnten nicht geladen werden.',
-            body: 'Prüf deine Internetverbindung und versuch es noch einmal.',
-            actionLabel: 'Nochmal versuchen',
-            onAction: _reload,
-          );
-        }
-        final pool = snapshot.data ?? const <RankedOpportunity>[];
+        final pool = ranked ?? const <RankedOpportunity>[];
         // Mixed after the done ones are out, so the hand on screen is mixed
         final opportunities = dealHand(
           bundleCards(
@@ -357,41 +364,65 @@ class _AktionenTabState extends State<AktionenTab> with WidgetsBindingObserver {
                       'wird.',
                 );
         }
-        return HandView(
-          key: ValueKey(_deal),
-          opportunities: opportunities,
-          doneIds: widget.doneIds,
-          actionLabel: (opportunity) => widget.isWeb
-              ? 'In der App mitmachen'
-              : opportunity.kind.callToAction,
-          onPlay: (ranked) {
-            _engage(ranked);
-            return _takeAction(ranked.opportunity);
-          },
-          onPlayed: (ranked) => _complete(ranked.opportunity),
-          onOpened: (ranked) {
-            _engage(ranked);
-            Usage.current.count(UsageEvent.cardTurned);
-            HandHints.current.markTurnSeen();
-            Notifications.current.lookedAt(ranked.opportunity);
-            widget.onInterestSignal?.call(
-              ranked.opportunity.affectedTags,
-              InterestSignal.opened,
-            );
-          },
-          // The web teaser has no feedback to collect.
-          onThrow: widget.isWeb ? null : _throwAway,
-          throwHint: widget.dismissedIds.isEmpty,
-          turnHint: !HandHints.current.turnSeen,
-          onTurnHinted: HandHints.current.markTurnSeen,
-          onPassed: _passed,
-          onPulled: _engage,
-          // The web teaser has one hand only.
-          onReshuffle: widget.isWeb ? null : _reshuffle,
+        // A new deal: the old hand sinks away, the new one rises in.
+        return AnimatedSwitcher(
+          duration: MiMotion.reduced(context) ? Duration.zero : _dealDuration,
+          switchInCurve: const Interval(0.3, 1, curve: MiMotion.ease),
+          switchOutCurve: const Interval(0.5, 1, curve: Curves.easeIn),
+          transitionBuilder: _dealTransition,
+          child: _handView(opportunities),
         );
       },
     );
   }
+
+  static const _dealDuration = Duration(milliseconds: 460);
+
+  static Widget _dealTransition(Widget child, Animation<double> animation) =>
+      FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween(begin: const Offset(0, 0.06), end: Offset.zero)
+              .animate(animation),
+          child: ScaleTransition(
+            scale: Tween(begin: 0.96, end: 1.0).animate(animation),
+            child: child,
+          ),
+        ),
+      );
+
+  Widget _handView(List<RankedOpportunity> opportunities) => HandView(
+        key: ValueKey(_deal),
+        opportunities: opportunities,
+        doneIds: widget.doneIds,
+        actionLabel: (opportunity) => widget.isWeb
+            ? 'In der App mitmachen'
+            : opportunity.kind.callToAction,
+        onPlay: (ranked) {
+          _engage(ranked);
+          return _takeAction(ranked.opportunity);
+        },
+        onPlayed: (ranked) => _complete(ranked.opportunity),
+        onOpened: (ranked) {
+          _engage(ranked);
+          Usage.current.count(UsageEvent.cardTurned);
+          HandHints.current.markTurnSeen();
+          Notifications.current.lookedAt(ranked.opportunity);
+          widget.onInterestSignal?.call(
+            ranked.opportunity.affectedTags,
+            InterestSignal.opened,
+          );
+        },
+        // The web teaser has no feedback to collect.
+        onThrow: widget.isWeb ? null : _throwAway,
+        throwHint: widget.dismissedIds.isEmpty,
+        turnHint: !HandHints.current.turnSeen,
+        onTurnHinted: HandHints.current.markTurnSeen,
+        onPassed: _passed,
+        onPulled: _engage,
+        // The web teaser has one hand only.
+        onReshuffle: widget.isWeb ? null : _reshuffle,
+      );
 }
 
 /// Above the hand: the streak, top right. The row keeps its height without

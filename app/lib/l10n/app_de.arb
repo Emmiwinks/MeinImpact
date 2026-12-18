@@ -1,6 +1,6 @@
 {
   "@@locale": "de",
-  "appTitle": "MeinImpact",
+  "appTitle": "Mein Impact",
   "recommendationsLoadError": "Empfehlungen konnten nicht geladen werden: {message}",
   "tabProfile": "Mein Profil",
   "tabActions": "Meine Aktionen",
