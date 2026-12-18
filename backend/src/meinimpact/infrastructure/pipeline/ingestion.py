@@ -101,10 +101,19 @@ class BundleWriter(Protocol):
 @dataclass(frozen=True, slots=True)
 class RunBudget:
     """What one run may spend on Mistral. Listings left when it is reached
-    stay pending and are enriched by the next run; bundling waits too."""
+    stay pending and are enriched by the next run; bundling waits too.
+
+    `version_bump_max_eur` applies instead while listings wait for
+    re-enrichment after an `ENRICHMENT_VERSION` bump."""
 
     price: Price
     max_eur: float
+    version_bump_max_eur: float | None = None
+
+    def limit(self, *, version_bump: bool) -> float:
+        if version_bump and self.version_bump_max_eur is not None:
+            return max(self.max_eur, self.version_bump_max_eur)
+        return self.max_eur
 
 
 @dataclass
@@ -206,10 +215,6 @@ async def _run(
     run_usage: Usage,
 ) -> IngestionSummary:
     summary = IngestionSummary()
-
-    def over_budget() -> bool:
-        return budget is not None and budget.price.cost(run_usage) >= budget.max_eur
-
     report = await collect(sources, observed_at=observed_at)
     summary.listed = len(report.listings)
     summary.failed_sources = [f"{o.source}: {o.error}" for o in report.failed]
@@ -253,6 +258,13 @@ async def _run(
     for item in synced.pending:
         if row := stats_of(item.listing):
             row.pending += 1
+
+    version_bump = any(item.version_outdated for item in synced.pending)
+
+    def over_budget() -> bool:
+        return budget is not None and budget.price.cost(run_usage) >= budget.limit(
+            version_bump=version_bump
+        )
 
     semaphore = asyncio.Semaphore(max_concurrency)
     # The store holds one session: saves take turns while enrichment runs on

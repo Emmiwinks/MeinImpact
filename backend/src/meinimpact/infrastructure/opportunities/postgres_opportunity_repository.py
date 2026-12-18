@@ -55,6 +55,9 @@ class PendingEnrichment:
     opportunity_id: uuid.UUID
     listing: Listing
     input_hash: str
+    # Enriched before and its registry text is unchanged, so only the
+    # enrichment version can have made it pending again
+    version_outdated: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +102,11 @@ class PostgresOpportunityRepository:
                 inserted += 1
             else:
                 updated += 1
+            # Compared before the new facts overwrite the stored ones
+            version_outdated = (
+                record.enrichment_input_hash is not None
+                and _same_registry_text(record, listing)
+            )
             _apply_facts(record, listing, observed_at)
             if listing.support.count is not None:
                 snapshots.append(
@@ -110,7 +118,9 @@ class PostgresOpportunityRepository:
                 )
             input_hash = enrichment_input_hash(listing)
             if record.enrichment_input_hash != input_hash:
-                pending.append(PendingEnrichment(record.id, listing, input_hash))
+                pending.append(
+                    PendingEnrichment(record.id, listing, input_hash, version_outdated)
+                )
 
         deactivated = 0
         for key, record in existing.items():
@@ -269,6 +279,15 @@ def _new_record(listing: Listing, observed_at: datetime) -> OpportunityRecord:
         pro_argumente=[],
         contra_argumente=[],
         personal_impact_snippets={},
+    )
+
+
+def _same_registry_text(record: OpportunityRecord, listing: Listing) -> bool:
+    """Compares the listing fields `enrichment_input_hash` covers."""
+    return (record.kind, record.registry_title, record.registry_summary or "") == (
+        listing.kind.value,
+        listing.title,
+        listing.summary or "",
     )
 
 
