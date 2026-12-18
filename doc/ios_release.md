@@ -6,7 +6,7 @@ App Store Connect, where it shows up in TestFlight. No Mac is needed.
 
 - Name: Mein Impact
 - Bundle ID: `de.meinimpact.app`, SKU `meinimpact`
-- iPhone only, portrait only
+- iPhone only, portrait only, iOS 15 or newer
 - Build number: the CI run number, shared with Android
 - API: `https://meinimpact-api.fly.dev/`
 - Notifications are Android-only for now; on iOS the app shows none
