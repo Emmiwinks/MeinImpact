@@ -27,6 +27,10 @@ class DriftConfig:
     max_kept_drop: float = 0.7
     # ... but only if it used to keep at least this many (noise below)
     min_kept_baseline: float = 5.0
+    # A source that reads nothing is flagged only if it read at least this
+    # many on average; below that, an empty run is its normal state (a
+    # council in its holiday break has no upcoming meetings)
+    min_fetched_baseline: float = 1.0
 
 
 def find_drift(
@@ -52,7 +56,7 @@ def find_drift(
         fetched_before = mean(int(r.get("fetched", 0)) for r in past)
         kept_before = mean(int(r.get("kept", 0)) for r in past)
         fetched, kept = int(row.get("fetched", 0)), int(row.get("kept", 0))
-        if fetched == 0 and fetched_before > 0:
+        if fetched == 0 and fetched_before >= config.min_fetched_baseline:
             findings.append(
                 f"{source}: 0 gelesen (sonst {fetched_before:.0f}), "
                 "Seite oder Parser geändert?"

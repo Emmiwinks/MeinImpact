@@ -51,6 +51,13 @@ def test_drift_ignores_new_small_and_failed_sources() -> None:
     assert find_drift([_row("small", 0, 0, "Timeout")], history) == []
 
 
+def test_drift_ignores_an_empty_run_of_a_source_that_is_usually_empty() -> None:
+    # Seen live: a council in its holiday break, "0 gelesen (sonst 0)"
+    history = [[_row("council", 0, 0)]] * 4 + [[_row("council", 2, 2)]]
+
+    assert find_drift([_row("council", 0, 0)], history) == []
+
+
 def test_drift_skips_failed_runs_in_the_history() -> None:
     history = [[_row("weact", 0, 0, "Timeout")], [_row("weact", 9, 9)]]
 
